@@ -1,0 +1,19 @@
+# Experimental host-build profile, NOT a supported game version.
+# Values are provisional and have not been validated for long-term play.
+title_id	0100C2500FC20000
+program_id	0100C2500FC20000
+name	Splatoon 3 (experimental)
+ipa	Splatoon3.ipa
+modules	main sdk
+romfs_marker	.
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+mem_used	0x07200000
+sys_resource	0x0
+# Experimental: the reference conditional-render implementation enables visible
+# startup scenes; its complete semantics and image correctness remain unverified.
+render_cond	on
+shader_groups	/=archive
+shader_note	Experimental profile; shader tables are generated privately

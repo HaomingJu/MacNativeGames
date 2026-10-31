@@ -1,0 +1,21 @@
+GAME ?= 0100C2500FC20000
+GAME_H = ../../host/gen/$(GAME)/game_profile.h
+CFLAGS = -O1 -g -Wall -Wno-unused-function -I../nvn/include -I$(dir $(GAME_H))
+GFX = $(filter-out ../nvn/hle_nvn.c ../nvn/nvn_mtl.m,$(sort $(wildcard ../nvn/*.c ../nvn/*.m ../nvn/*.S ../tex/*.c ../tex/*.m)))
+FW = -framework Metal -framework MetalFX -framework Foundation -framework QuartzCore -framework ImageIO -framework CoreGraphics -framework UniformTypeIdentifiers
+
+.PHONY: check
+check: build/t_tex_cube_array build/t_render_cond
+	MTL_DEBUG_LAYER=1 ./build/t_tex_cube_array
+	./build/t_render_cond
+
+$(GAME_H):
+	$(MAKE) -C ../../host game_profile GAME=$(GAME)
+
+build/t_tex_cube_array: t_tex_cube_array.m t_host_stubs.c ../nvn/nvn_mtl.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c $(GFX) $(wildcard ../nvn/*.h ../nvn/*.inc ../nvn/include/*.h ../tex/*.h) $(GAME_H)
+	@mkdir -p build
+	clang $(CFLAGS) -fobjc-arc -o $@ t_tex_cube_array.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(GFX) $(FW)
+
+build/t_render_cond: t_render_cond.m t_host_stubs.c ../nvn/nvn_mtl.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c $(GFX) $(wildcard ../nvn/*.h ../nvn/*.inc ../nvn/include/*.h ../tex/*.h) $(GAME_H)
+	@mkdir -p build
+	clang $(CFLAGS) -fobjc-arc -o $@ t_render_cond.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(GFX) $(FW)

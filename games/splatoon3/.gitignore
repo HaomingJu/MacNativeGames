@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.nsp
+*.xci
+*.nca
+*.keys
+*.nro
+*.nso
+*.app/
+*_build/
+runtime/host/dmhost
+runtime/host/dmhost_*
+runtime/host/gen/
+runtime/host/tests/build/
+runtime/gfx/tests/build/
+runtime/**/*.dSYM/

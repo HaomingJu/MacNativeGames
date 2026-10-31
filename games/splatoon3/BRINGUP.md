@@ -1,0 +1,328 @@
+# Splatoon 3 11.2.0 Mac bring-up
+
+Status: input and static survey, an experimental native host and rewriter, and
+private offline host experiments. This directory does not build a playable app,
+and there is no supported online service.
+
+## Private input checks
+
+- Base application ID `0100C2500FC20000`, CNMT version 0; update metadata ID
+  `0100C2500FC20800`, CNMT version 2686976 (input labelled 11.2.0).
+- Base and update ExeFS contain `rtld`, `main`, and `sdk`. Their ExeFS hash
+  trees passed; NCA RSA signatures were not checked. NSO segment hashes passed
+  where the files enabled them.
+- The base RomFS passed all six IVFC levels (7,199 indexed files). A private
+  BKTR merge of the update passed all six IVFC levels (22,837 indexed files).
+  These checks do not claim the authenticity of the input or verify every NCA.
+- The SDK reports NintendoSDK NVN 20.5.22. Two primary `.bfsha.zs` resources
+  contain BNSH shaders. A static upstream-parser experiment read 2,583 and
+  7,082 distinct shader keys within those packages; 37 and 71 respectively
+  were geometry-stage keys. The sets can overlap. This exploratory parse used
+  a Tears of the Kingdom profile to initialise the parser; it was not a
+  Splatoon-specific configuration or proof of Metal compilation, completeness,
+  or rendering correctness.
+
+## Isolated host experiment
+
+The independently licensed nxnative reference at commit
+`bfc7088152cd509b80ae5df8eac2b5a0580c8214` was built outside this repository
+with a provisional profile and rewritten private update modules. Its SDK-wide
+rewriter rules matched two instruction sites after checking their original bytes;
+the memory behavior they change has not been validated for this game. Some
+SDK gates also alter allocation behavior, so this is not an unmodified run.
+
+An initial run failed during SDK initialization when its requested heap plus
+module image exceeded the reported application pool. Reporting the observed
+module allocation as used memory allowed the next experimental run to enter
+the NVN frame loop; the log reached frame 1500 before the intentional 30-second
+time limit. This run used an empty shader map, logged missing shaders, and does
+not establish visible or correct rendering, playable scenes, save safety, or
+stability. The app-pool and address-space settings remain provisional.
+
+The imported rewriter subsequently produced byte-identical private `main` and
+`sdk` outputs from the same original update modules as the reference rewriter.
+This checks reproducibility of that experiment, not the safety of its patches.
+
+The experiment used a private save directory and an OS process sandbox that
+denied network access. This is diagnostic evidence, not an online feature or
+an endorsement of the provisional configuration for release.
+
+The host also reported conditional rendering being treated as unconditional.
+An optional reference implementation exists, but its correctness for this
+game, including asynchronous GPU query results, has not been established.
+Compare identical scenes with it enabled and disabled after shaders work;
+the empty-map run cannot choose the right setting.
+
+A separate small-sample experiment translated five shaders observed missing in
+that boot (one vertex and four pixel shaders) with the reference toolchain;
+all five translated and Metal compiled their base and variant libraries. Five
+translation queries fell back to default answers. This does not establish
+shader coverage, correct bindings, or correct images; the generated binaries
+and game-derived mappings remain private.
+
+Using a provisional Splatoon profile, a subsequent scan of the extracted update
+RomFS and `main` produced 27,275 unique shader entries, including 120 geometry
+and 86 compute shaders. Its map contains all 244 unique missing shader keys
+reported by the time-limited boot. A scan is not proof that every runtime
+shader has been found or that any shader's translation is correct.
+
+A partial build of those 244 observed keys reported 244 successful translations
+and no failed variant compilation. It also reported 241 unanswered queries
+using default answers and additional unanswered texture-handle queries.
+The partial output has no full-library stamp. It must not be treated as a
+complete or validated shader library.
+
+An isolated 30-second run of the imported host using the partial libraries
+reached frame 900 and then stopped on the diagnostic time limit. It logged a
+texture-type mismatch, unconditional conditional-render handling, an invalid
+color clear target, and missing full-build metadata. There was no visual or
+gameplay verification. These results must be investigated before release.
+
+The local texture-view change passes a synthetic Metal API Validation test
+covering GPU sampling, level and face offsets, swizzle, caching and rejection
+of an incompatible backing texture. A later isolated run using the imported
+rewriter and host did not report the earlier texture-type mismatch, but it
+encountered a different shader absent from the partial library and retained
+the conditional-render, clear-target and full-library metadata warnings. This
+is not a visual comparison or proof that the game's rendering is correct.
+
+An instrumented private host observed color clears for slots 0–2 while the
+preceding render-target binding had only slots 3–7 populated. The recording
+path received null texture pointers for the empty slots; this is not evidence
+that replay lost those bindings. Whether these clears should be suppressed by
+conditional rendering or are harmless for unbound attachments remains open.
+With the experimental conditional-render implementation enabled, some of the
+empty-slot clears were skipped but others still reached the invalid-target
+path. This only records the host implementation's behavior, not Switch GPU
+semantics; enabling that option is not established as a fix.
+
+In a subsequent 75-second isolated run using the partial shader library, the
+host logged frame 3300 before the intentional timeout, but screenshots at
+frames 300, 600 and 900 and a later requested frame were black. Multiple shaders
+were reported missing. This test did not reach a visually verifiable menu, so
+it does not demonstrate working input or playable game content; the incomplete
+shader library and other rendering warnings prevent attributing one cause to
+the black output.
+
+Three shaders reported missing in these runs were then translated in a separate
+private experiment and added to a copy of the partial library. In a 50-second
+offline rerun, those missing-library reports did not recur, but screenshots
+at frames 300, 600, 900 and 1500 remained black. Conditional rendering, clear-target and
+partial-library warnings remained. The full build and visual diagnosis are
+still necessary; this is not a supported playable configuration.
+An additional run capturing the host's presentation pass at 1280×720 also
+produced black screenshots at frames 300 and 900; this does not by itself
+identify which earlier rendering stage failed.
+
+The subsequent full offline translation reported 27,275 of 27,275 shaders
+successful, no failed variant compilations, and generated matching library,
+`c1_full` and `cb_extent` stamps. The build also reported 27,069 successful
+shader records without an answer-table entry, for which any queries use defaults,
+plus separately counted unanswered texture-handle notes. These categories can
+overlap, and the query summary prints only the eight most common categories.
+An independent read-only pass over all 27,275 matching base reflections found
+4,065 missing-texture-type notes that selected 2D, zero missing-image-format
+notes, and five translator notes. These are note counts, can overlap with the
+no-facts records, and do not include defaults that the translator did not log.
+The build also reported 98
+shaders whose c1 bounds were not proven, and five unresolved storage-write
+translation warnings in one vertex shader. A reported success is therefore not
+a correctness or coverage guarantee. A further isolated 50-second host run
+using this full stamped library reached frame 1500, but its captured presentation
+frames 600, 900 and 1500 were black; conditional-render and empty color-target
+warnings remained. The time-limit signal was intentional. Gameplay and save
+safety have not been established.
+In a later offline windowed test with a new isolated save, character and
+companion creation completed and the opening tutorial responded to camera
+movement, camera reset and walking. The run remained at the swim-form tutorial
+after several inputs and stopped at its 600-second diagnostic limit. A
+subsequent launch using the committed isolated save returned to character
+creation; it exited cleanly, but this does not establish whether a later
+checkpoint would persist or whether tutorial progress was expected to save.
+In a third offline run, the input script held ZL and forward while the
+character appeared over ink; the image changed, but the swim instruction did
+not advance. The control log confirms the script received ZL and forward,
+not that the guest consumed those values or that the location had swimmable
+ink. This is an unresolved test, not proof of a control defect.
+A subsequent private, time-limited diagnostic logged actual guest Npad reads
+with ZL and forward held, followed by zero values after release. A screenshot
+captured during the hold showed the character submerged with an ink gauge;
+the character was displaced after release. The view and position changed
+during the test, so this is evidence of input and visible swim response, not
+proof of collision correctness, tutorial completion or save persistence.
+Continuing the isolated tutorial along the visible ink path later advanced the
+on-screen instruction to the next objective. This shows the earlier persistent
+swim instruction alone was not evidence of a stuck tutorial. A committed
+gameplay checkpoint and reload remain to be tested.
+The same isolated offline tutorial continued to a shooting exercise: firing
+made two visible targets disappear and left ink on the ground; a third target
+disappeared after jumping while firing. The game then continued to guide the
+player along the route and displayed a wall-swimming instruction. This run
+ended at the diagnostic time limit without a later observed save commit. These
+observations do not establish visual equivalence, later gameplay stability, or
+successful save and reload.
+A longer isolated offline run recreated the tutorial, crossed two inked walls,
+passed jump and grate traversal instructions, and visibly covered some enemy
+ink with the player's ink. It continued responding to movement and shooting
+through the observed scenes. The supervisor sent SIGTERM at its preset limit
+and the host logged a graceful exit. Only the initial save commit was observed;
+this does not establish that later tutorial progress is expected to be saved.
+A source comparison for the private gameplay host found only disabled input
+diagnostics and an unused screenshot command differing from the worktree's
+runtime, aside from newly added test files. This is still an experiment using
+private rewritten modules and the experimental conditional-render setting,
+not verification of a release build.
+A synthetic host regression using four fresh processes passed: a committed
+value survived restart, an uncommitted change was discarded, a second commit
+survived restart, and an injected write failure preserved the prior commit.
+This exercises the host save mechanism on temporary data, not the game's own
+save or a gameplay checkpoint.
+A user-operated offline diagnostic run exited with status zero and no host
+crash marker. Its log contained one early save commit, a missing pipeline
+prewarm seed and an invalid color-clear target warning. A successful exit and
+commit do not establish that the user's later progress was saved or reloads;
+the visual effects of the clear warning are also not established.
+Two later user-operated offline tests both ended in the host's explicit abort
+when host-lent NVN command segments reached the 1 GiB safety cap. In one run
+the allocation grew rapidly within a single frame; in the other it rose
+quickly over multiple frames. Both logs showed a focus change shortly before
+the rapid growth, but timing alone does not establish causality. The logs do
+not establish whether the accumulation came from unknown segment origins,
+known origins that were not reclaimed, or unusually high command production.
+There is no evidence that the requested Chinese language directly caused this
+failure; the preceding English run also borrowed host segments.
+Two tutorial frames were captured with per-draw diagnostics: no occurrence of
+the vertex shader with unresolved stores was observed among 1,315 draw records
+or their recorded bindings. This limited sample does not cover other frames,
+draw paths or later gameplay and cannot establish that the shader is unused.
+In a later isolated run using the full library and the host's existing
+experimental conditional-render implementation, presentation captures showed
+the opening scene and character style selection. In a separate new save, one
+confirmed A press advanced from style selection to tone selection. The tests
+were offline, limited in time, and did not establish later gameplay, full
+conditional-render correctness, visual equivalence, or save reload behavior.
+The empty color-target and missing pipeline-prewarm warnings remained.
+The experimental game profile now enables that existing conditional-render
+path; a rebuilt independent windowed host reproduced the selection screen.
+Synthetic replay tests passed 15 checks on conditional clear and draw dispatch,
+but do not establish GPU occlusion-query semantics. The shader library used in
+the experiments was generated with the prior profile, so its inputs stamp must
+be checked or regenerated for the changed profile before any distribution.
+A private translator-source experiment reproduced both zero-candidate writes
+and partially unresolved Phi branches using synthetic IR; the reference can
+silently omit the latter. A diagnostic guard rejected unresolved stores and
+atomics while keeping tested resolved candidates, with nine synthetic checks
+passing against both the baseline and guard. This is not part of this port and
+does not recover the missing writes or validate GPU address, alignment, atomic
+or unresolved-load behavior. The log audit cannot detect every silent case.
+An independent review found another failure path when storage-buffer bindings
+are exhausted. A revised private guard rejected direct and multi-target writes
+and atomics in four synthetic IR exhaustion cases that the baseline reduced to
+no-ops, and retained the prior checks; a flag-bearing Store case brought the
+synthetic total to fourteen. This remains a fail-closed proof of
+concept, not a repair of the shader's memory semantics or a validated game build.
+The affected shader's private IR trace includes storage-buffer and vertex-input
+reads in its unresolved address calculation; no constant-buffer base was
+proven. The host maps guest pool ranges to Metal addresses on the CPU, which
+does not justify directly casting an unknown guest address or guessing a
+binding in the shader. A possible runtime address table would require separate
+GPU tests for address bounds, residency, aliasing, lifetime, synchronization
+and atomics before it could be considered a fix.
+A separate 65-second offline test with the Mac window explicitly enabled
+created an AppKit window and reached frame 3600 before the intentional timeout;
+presentation captures at frames 300 and 900 were black. No software-keyboard
+call appeared in the log, but this does not rule out all system UI. The game
+committed once to a new isolated save directory; that does not establish save
+correctness or reload behavior.
+In a further private trace of one rendered frame, the final fullscreen draw
+sampled an intermediate color attachment that had been cleared to zero in
+earlier passes; the trace showed no draw into it after its last clear and before
+the sample. This describes the observed host command order only. Whether the
+clear, the lack of a subsequent write, or an earlier stage is wrong remains to
+be determined against the intended GPU behavior.
+In a separate private capture of one frame, snapshots immediately after the
+last draw to that attachment and after its last clear both contained zero RGB;
+the raw RGB10A2 values confirmed the draw already produced zero RGB, with alpha
+changing across the clear. This rules out the last clear as the sole origin of
+black RGB in that observed frame; it does not establish correct alpha handling
+or correct behavior in other frames.
+Private snapshots of the two sampled upstream attachments also contained zero
+RGB after their respective recorded draws. A separate run had different
+global pass numbers, but its frame-local pass order, attachment roles and
+shader dependencies matched. These observations do not establish why the GPU
+outputs were zero; depth, blend, shader inputs and default answers remain to be
+investigated.
+A later private diagnostic recorded the shader's CPU-side inputs and a
+readback of its bound texture in the same frame. The texture's mip 0 contained
+nonzero values, but the readback was at frame end, the sampler can select
+other mip levels, and CPU-side uniforms are not necessarily the GPU's effective
+bindings. This does not establish the actual sample or cause of black output.
+A private diagnostic replaced one fragment shader with constant output and
+captured its direct color target after the pass. The draw was encoded with
+blending enabled, yet the captured RGB was zero. This diagnostic does not
+distinguish absent fragment coverage, blend state, pipeline state, or capture
+timing, and the temporary shader replacement is not part of the port.
+An isolated follow-up used a synthetic Metal control for the same color format
+and blend operation, then captured the directly bound game target after the
+matched draw. With the diagnostic constant fragment and original vertex shader
+the target contained zero RGB; replacing only the vertex function with a known
+fullscreen output produced nonzero RGB across the target. The final presented
+screenshots remained black in both cases. This supports investigating vertex
+output and coverage, but does not establish that the original geometry should
+cover the target or identify the downstream reason for the black presentation.
+The second instance batch had different counts in the two runs, so their game
+state and timing were not identical; the comparison is not a hardware reference.
+With the full library, a later private GPU diagnostic re-ran the first,
+middle and last instances of two observed draws before the original draws.
+Each sampled instance's four clip-space positions lay beyond one common x or
+y clip plane with positive w, so those six instances would not cover the
+target under the host's output. The diagnostic changed GPU timing, samples
+only six instances and is not a hardware comparison; it does not establish a
+vertex translation error or explain the black screen.
+An additional offline run with filesystem diagnostics recorded successful file
+opens as well as missing-content probes. The missing file paths were absent
+from the privately verified RomFS index; none established a file present in the
+index but lost during extraction. The log does not prove every failed probe is
+optional, nor does it rule out missing empty directories or platform services.
+In that run, the merged image's full SHA-256 matched its previously recorded
+value, while most missing paths were under model resources and many had debug
+or development names. The guest continued opening other files and presenting
+frames after the last logged miss. This makes an extraction omission less
+likely for the indexed files, but does not prove the missing paths are optional;
+the IVFC tree was not recalculated during this follow-up.
+The experimental RomFS extractor's internal function later completed once with
+the observed private base and update inputs. All 22,837 resulting file entries
+matched a separate verified extraction byte-for-byte. Both views came from the
+same inputs, so this is not an authenticity check. A later private single-byte
+corruption of a known-read encrypted update data block caused the pinned
+extractor to fail during integrity verification before producing a completed
+manifest, while source inputs remained unchanged. This covers one data path;
+automated wrapper-level corrupted-NCA testing remains outstanding, and the
+user-facing extractor is disabled.
+In a separate offline run the host mounted that DMROMFS1 image read-only and
+entered its frame loop, but the frame-900 presentation capture remained black.
+This establishes basic image access, not correct rendering or gameplay.
+Repeating the direct-target comparison with the full stamped shader library
+again produced zero RGB with the original vertex shader and nonzero RGB with
+the temporary fullscreen vertex shader; both final presentation captures were
+black. The first instance batch matched, but timing and other draws could still
+vary. This establishes that the observed coverage difference persists with the
+full library, not that the original geometry or vertex translation is wrong.
+
+## Next work
+
+1. Select and document an independently packaged host and rewriter; compare the
+   rewriter's site output with an independent instruction census. A diagnostic
+   rewrite completed for `main`, `sdk`, and `rtld`; the SDK had automatically
+   selected cuts and observation gates, whose applicability remains unverified.
+2. Survey system calls, dynamic module loading and SDK services; verify weak
+   symbols and actual call paths rather than assuming every import needs a hook.
+3. Identify shader bind states and verify geometry support against the Metal
+   backend, without omitting draws or claiming visual correctness from parsing.
+4. Bring up an offline host in an isolated data directory. Record each failure,
+   test save safety, and only then document supported scenes and performance.
+5. Treat account, matchmaking and online service compatibility as separate,
+   unverified work. Never connect with a fabricated account or console identity.
+
+Game files, private work products, shader code, keys and saves remain outside
+this repository. The existing identity preflight is not a build or a runtime.
