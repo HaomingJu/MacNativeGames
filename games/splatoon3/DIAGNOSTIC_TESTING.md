@@ -19,6 +19,9 @@ ownership and reuse counters in the private host log; it uses the same isolated
 save and locking policy. The instrumentation does not fix the observed command
 memory exhaustion and can change timing. The uninstrumented entry point remains
 available; do not run the two at the same time.
+An optional `--cmdstat` switch enables the host's command recording and grant
+statistics. It is off by default and can affect performance, so diagnostic
+frame timings must not be used as a normal-play performance measurement.
 
 Each launch uses an independently marked persistent save namespace and a new
 private report directory. No existing game save is migrated. Only explicit

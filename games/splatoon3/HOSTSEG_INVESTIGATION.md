@@ -6,6 +6,16 @@ within one frame. Neither the reason for the growth nor a safe reclamation
 strategy has been established. Increasing the limit or recycling by frame age
 does not fix ownership and could corrupt cached command handles.
 
+An opt-in private diagnostic run reached the cap with 4,096 busy 256 KiB
+segments, all marked as having a guest-range owner, and reported 890 reclaimed
+segments over the run. No busy segments were marked unknown at that point.
+These labels reflect the existing ownership inference; they do not prove those
+ranges correctly describe handle lifetimes. The counters do not show how many
+segments began directly in host memory before the first record, or whether
+guest command production and granted memory are balanced. A separate private
+diagnostic build adds aggregate origin categories to investigate those cases;
+it preserves the existing allocator and is not a fix.
+
 The existing source derives a segment's owner from a range of guest addresses.
 That range inference and the lifetime of each command buffer's current cursor
 need further investigation. In particular, consider these adversarial cases:

@@ -50,9 +50,11 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(env['DM_SAVE'], '/private/test/save')
         self.assertEqual(env['DM_LANG'], 'zh-Hans')
         self.assertNotIn('DM_NVN_HOSTSEG_DIAG', env)
+        self.assertNotIn('DM_NVN_CMDSTAT', env)
         diagnostic = mod.child_env({'romfs': '/a', 'shader_map': '/b', 'metal': '/c'},
-                                   Path('/private/test'), hostseg_diag=True)
+                                   Path('/private/test'), hostseg_diag=True, cmdstat=True)
         self.assertEqual(diagnostic['DM_NVN_HOSTSEG_DIAG'], '1')
+        self.assertEqual(diagnostic['DM_NVN_CMDSTAT'], '1')
         self.assertEqual(diagnostic['DM_SAVE'], env['DM_SAVE'])
         for name in ('DM_SAVE_SYNC', 'DM_KEYS', 'DM_CTL', 'PYTHONPATH', 'DYLD_INSERT_LIBRARIES'):
             self.assertNotIn(name, env)

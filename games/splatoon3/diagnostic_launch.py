@@ -48,7 +48,7 @@ def prepare_state(path):
     return path
 
 
-def child_env(cfg, state, hostseg_diag=False):
+def child_env(cfg, state, hostseg_diag=False, cmdstat=False):
     """Allowlist rather than inheriting cloud sync, input scripts or profiles."""
     env = {'PATH': '/usr/bin:/bin', 'HOME': str(state), 'TMPDIR': str(state / 'temp'),
             'DM_ROOT': str(state), 'DM_SAVE': str(state / 'save'),
@@ -57,6 +57,8 @@ def child_env(cfg, state, hostseg_diag=False):
             'DM_WINDOW': '1', 'DM_AUDIO': '1', 'DM_LANG': 'zh-Hans'}
     if hostseg_diag:
         env['DM_NVN_HOSTSEG_DIAG'] = '1'
+    if cmdstat:
+        env['DM_NVN_CMDSTAT'] = '1'
     return env
 
 
@@ -119,7 +121,7 @@ def already_running(host):
     return any(line.strip().startswith(host + ' ') for line in listing.splitlines())
 
 
-def run(cfg, hostseg_diag=False):
+def run(cfg, hostseg_diag=False, cmdstat=False):
     validate_config(cfg)
     state = prepare_state(cfg['state'])
     lock_path = state / '.launch-lock'
@@ -156,7 +158,7 @@ def run(cfg, hostseg_diag=False):
             print('报告目录：' + str(report), flush=True)
             print('日志保存在本机，可能包含游戏或个人信息；请勿直接公开分享。', flush=True)
             try:
-                child = subprocess.Popen(cmd, cwd=state, env=child_env(cfg, state, hostseg_diag), stdout=log,
+                child = subprocess.Popen(cmd, cwd=state, env=child_env(cfg, state, hostseg_diag, cmdstat), stdout=log,
                                          stderr=subprocess.STDOUT, pass_fds=(fd,), start_new_session=True)
                 rc = child.wait()
             except OSError as exc:
@@ -188,10 +190,12 @@ def main():
     parser.add_argument('--config', required=True, type=Path)
     parser.add_argument('--hostseg-diag', action='store_true',
                         help='enable aggregate command-segment diagnostics in an instrumented host')
+    parser.add_argument('--cmdstat', action='store_true',
+                        help='record command usage statistics; may affect performance')
     args = parser.parse_args()
     try:
         with args.config.open(encoding='utf-8') as stream:
-            return run(json.load(stream), hostseg_diag=args.hostseg_diag)
+            return run(json.load(stream), hostseg_diag=args.hostseg_diag, cmdstat=args.cmdstat)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print('无法启动测试：' + str(exc), file=sys.stderr)
         return 1
