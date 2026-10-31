@@ -15,6 +15,11 @@ segments began directly in host memory before the first record, or whether
 guest command production and granted memory are balanced. A separate private
 diagnostic build adds aggregate origin categories to investigate those cases;
 it preserves the existing allocator and is not a fix.
+The player reported that this diagnostic run crashed just after completing the
+opening tutorial and entering the main game, and confirmed that Simplified
+Chinese was visible. These are player observations, not conclusions inferred
+from the host log. They do not establish that the language setting caused the
+failure or that the tutorial progress was saved.
 
 The existing source derives a segment's owner from a range of guest addresses.
 That range inference and the lifetime of each command buffer's current cursor
