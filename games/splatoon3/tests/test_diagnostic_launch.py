@@ -1,0 +1,142 @@
+"""Manual test supervisor checks with synthetic data and no game assets."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('diagnostic_launch', ROOT / 'diagnostic_launch.py')
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+
+class DiagnosticTests(unittest.TestCase):
+    def test_unrecognised_state_and_symlink_are_rejected(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            (root / 'occupied').mkdir()
+            with self.assertRaises(ValueError):
+                mod.prepare_state(root / 'occupied')
+            (root / 'link').symlink_to(root / 'occupied', target_is_directory=True)
+            with self.assertRaises(ValueError):
+                mod.prepare_state(root / 'link')
+
+    def test_summary_copies_no_raw_text(self):
+        with tempfile.TemporaryDirectory() as name:
+            log = Path(name) / 'host.log'
+            log.write_text('[dm] save commit #1: SECRET\n[RED] SECRET\n[dm] CRASH sig=11 SECRET\n')
+            result = mod.summary(log, 139, False)
+            self.assertEqual(result['counts'], {'save_commits': 1, 'red_diagnostics': 1,
+                                               'host_crash_markers': 1})
+            self.assertNotIn('SECRET', json.dumps(result))
+
+    def test_summary_identifies_command_memory_limit_without_copying_log(self):
+        with tempfile.TemporaryDirectory() as name:
+            log = Path(name) / 'host.log'
+            log.write_text("NVN command memory: the game's pool is empty and host-lent segments reached 1024 MB SECRET\n")
+            result = mod.summary(log, 134, False)
+            self.assertTrue(result['command_memory_limit_reported'])
+            self.assertNotIn('SECRET', json.dumps(result))
+
+    def test_environment_allowlist_excludes_inherited_overrides(self):
+        env = mod.child_env({'romfs': '/a', 'shader_map': '/b', 'metal': '/c'}, Path('/private/test'))
+        self.assertEqual(env['DM_SAVE'], '/private/test/save')
+        self.assertEqual(env['DM_LANG'], 'zh-Hans')
+        self.assertNotIn('DM_NVN_HOSTSEG_DIAG', env)
+        diagnostic = mod.child_env({'romfs': '/a', 'shader_map': '/b', 'metal': '/c'},
+                                   Path('/private/test'), hostseg_diag=True)
+        self.assertEqual(diagnostic['DM_NVN_HOSTSEG_DIAG'], '1')
+        self.assertEqual(diagnostic['DM_SAVE'], env['DM_SAVE'])
+        for name in ('DM_SAVE_SYNC', 'DM_KEYS', 'DM_CTL', 'PYTHONPATH', 'DYLD_INSERT_LIBRARIES'):
+            self.assertNotIn(name, env)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS sandbox test')
+    def test_network_sandbox_denies_a_reachable_listener(self):
+        # A real local listener distinguishes sandbox denial from a closed
+        # port or a machine that simply has no network route.
+        with socket.socket() as listener:
+            listener.bind(('127.0.0.1', 0)); listener.listen(2)
+            port = listener.getsockname()[1]
+            with socket.create_connection(('127.0.0.1', port), timeout=3):
+                accepted, _ = listener.accept()
+                accepted.close()
+            program = ('import errno,socket,sys\n'
+                       's=socket.socket(); s.settimeout(2)\n'
+                       'try: s.connect(("127.0.0.1",int(sys.argv[1])))\n'
+                       'except PermissionError: sys.exit(0)\n'
+                       'except OSError as e: sys.exit(0 if e.errno in (errno.EPERM,errno.EACCES) else 3)\n'
+                       'sys.exit(4)\n')
+            proc = subprocess.run(['/usr/bin/sandbox-exec', '-p',
+                                   '(version 1) (allow default) (deny network*)',
+                                   sys.executable, '-c', program, str(port)],
+                                  capture_output=True, text=True, timeout=10)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS sandbox test')
+    def test_full_synthetic_launch_and_failure_log(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            host, modules, romfs, shmap, metal = (root / x for x in ('fakehost', 'modules', 'rom', 'map', 'metal'))
+            modules.mkdir(); metal.mkdir(); romfs.touch(); shmap.touch()
+            for f in ('main.patched.bin', 'sdk.patched.bin'): (modules / f).touch()
+            host.write_text('#!/bin/sh\n[ "$DM_LANG" = zh-Hans ] || exit 2\n'
+                            'echo "[dm] save commit #1: secret-private-data"\n'
+                            'echo "[dm] CRASH sig=11 private-stack"\nexit 139\n')
+            host.chmod(0o700)
+            cfg = {'state': str(root / 'state'), 'host': str(host), 'modules': str(modules),
+                   'romfs': str(romfs), 'shader_map': str(shmap), 'metal': str(metal)}
+            self.assertEqual(mod.run(cfg), 139)
+            reports = list((root / 'state' / 'reports').iterdir())
+            self.assertEqual(len(reports), 1)
+            result = json.loads((reports[0] / 'summary.json').read_text())
+            self.assertEqual(result['exit_code'], 139)
+            self.assertEqual(result['counts']['host_crash_markers'], 1)
+            self.assertNotIn('secret-private-data', json.dumps(result))
+            self.assertIn('private-stack', (reports[0] / 'host.log').read_text())
+            self.assertIn('private-stack', (reports[0] / 'host-crash.log').read_text())
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS sandbox test')
+    def test_interrupt_requests_host_termination_and_writes_report(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            host, modules, romfs, shmap, metal = (root / x for x in ('fakehost', 'modules', 'rom', 'map', 'metal'))
+            modules.mkdir(); metal.mkdir(); romfs.touch(); shmap.touch()
+            for f in ('main.patched.bin', 'sdk.patched.bin'): (modules / f).touch()
+            host.write_text('#!/bin/sh\ntrap "echo handled-term; exit 0" TERM\n'
+                            'echo READY\nwhile :; do sleep 1; done\n')
+            host.chmod(0o700)
+            cfg = {'state': str(root / 'state'), 'host': str(host), 'modules': str(modules),
+                   'romfs': str(romfs), 'shader_map': str(shmap), 'metal': str(metal)}
+            path = root / 'config.json'; path.write_text(json.dumps(cfg))
+            proc = subprocess.Popen([sys.executable, str(ROOT / 'diagnostic_launch.py'), '--config', str(path)],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            try:
+                deadline = time.monotonic() + 15
+                log = None
+                while time.monotonic() < deadline:
+                    matches = list((root / 'state' / 'reports').glob('*/host.log')) if (root / 'state' / 'reports').exists() else []
+                    if matches and 'READY' in matches[0].read_text():
+                        log = matches[0]; break
+                    if proc.poll() is not None: self.fail('launcher exited before synthetic host was ready')
+                    time.sleep(.05)
+                self.assertIsNotNone(log, 'synthetic host did not start')
+                proc.send_signal(signal.SIGINT)
+                self.assertEqual(proc.wait(timeout=10), 0)
+                result = json.loads((log.parent / 'summary.json').read_text())
+                self.assertTrue(result['requested_termination'])
+                self.assertIn('handled-term', log.read_text())
+            finally:
+                if proc.poll() is None:
+                    proc.kill(); proc.wait()
+                proc.stderr.close()
+
+
+if __name__ == '__main__':
+    unittest.main()
