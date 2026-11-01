@@ -235,6 +235,16 @@ host from the same copied save produced one normal-looking and one corrupted
 Crater view; both logged a maximum of eight attachment records. The overflow
 is therefore a real defect but was not observed in those runs and has not been
 established as the cause of this graphics corruption.
+In a separate paired diagnostic of the affected Crater view, the scene's
+RG11B10 floating-point target contained NaNs in about 85% of pixels during a
+corrupted run, versus none in one normal-looking run. A private GPU-ordered
+copy immediately before a selected pass and another copy after it were
+byte-identical in the corrupted run, with NaNs present in both. The same
+paired capture also ran in a normal-looking session. This points to an earlier
+writer or resource state in the captured run, but the extra copies and barriers
+can affect timing and do not establish the original source of the invalid
+values. The capture technique passed an independent synthetic order/preservation
+test; it remains a private diagnostic, not a production change.
 Two tutorial frames were captured with per-draw diagnostics: no occurrence of
 the vertex shader with unresolved stores was observed among 1,315 draw records
 or their recorded bindings. This limited sample does not cover other frames,
