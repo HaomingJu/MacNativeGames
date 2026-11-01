@@ -322,6 +322,15 @@ pixels overlapped that restored region. The captured frame-end contents were
 identical to the next captured frame's first pass output. These snapshots
 show a recurring sequence in the instrumented run, not which draw, input or
 blend operation causes it; GPU copies and synchronization can perturb timing.
+A follow-up private probe split one matching pass at its draw boundaries,
+while preserving the active visibility-query slots. In one captured frame
+the first ten draws left the color target byte-identical; the next two changed
+about 293,000 and 148,000 finite pixels to NaN respectively. Metal synthetic
+controls checked color, depth and visibility behavior for selected split
+sequences, including rejection cases, but do not establish equivalence for all
+game states. The run does not yet distinguish invalid fragment outputs,
+sampled inputs or blending, and its extra passes and synchronization can
+change timing.
 Separate resource-lifetime tests found that a pool invalidation could leave a
 fitted texture view cached, and a handle-pool snapshot built during the gap
 between pool removal and descriptor invalidation could retain an old resource
