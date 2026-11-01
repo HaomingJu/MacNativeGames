@@ -5,10 +5,13 @@ GFX = $(filter-out ../nvn/hle_nvn.c ../nvn/nvn_mtl.m,$(sort $(wildcard ../nvn/*.
 FW = -framework Metal -framework MetalFX -framework Foundation -framework QuartzCore -framework ImageIO -framework CoreGraphics -framework UniformTypeIdentifiers
 
 .PHONY: check
-check: build/t_tex_cube_array build/t_render_cond build/t_store_action
+check: build/t_tex_cube_array build/t_render_cond build/t_store_action build/t_texture_lifecycle
 	MTL_DEBUG_LAYER=1 ./build/t_tex_cube_array
 	./build/t_render_cond
 	MTL_DEBUG_LAYER=1 ./build/t_store_action
+	@for mode in alt snapshot snapshot_norace legal late async reregister; do \
+	    MTL_DEBUG_LAYER=1 ./build/t_texture_lifecycle $$mode || exit $$?; \
+	done
 
 $(GAME_H):
 	$(MAKE) -C ../../host game_profile GAME=$(GAME)
@@ -30,3 +33,7 @@ build/t_store_action_asan: t_store_action.m t_host_stubs.c ../nvn/nvn_mtl.m ../n
 	# hle_nvn scans a packed Mach-O registration section; ASan global redzones would break that scan before the test starts. The included nvn_mtl.m remains instrumented.
 	clang $(CFLAGS) -fno-sanitize=address -c ../nvn/hle_nvn.c -o build/t_store_hle_noasan.o
 	clang $(CFLAGS) -fsanitize=address -fno-omit-frame-pointer -fobjc-arc -o $@ t_store_action.m build/t_store_hle_noasan.o ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(GFX) $(FW)
+
+build/t_texture_lifecycle: t_texture_lifecycle.m t_host_stubs.c ../nvn/nvn_mtl.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c $(GFX) $(wildcard ../nvn/*.h ../nvn/*.inc ../nvn/include/*.h ../tex/*.h) $(GAME_H)
+	@mkdir -p build
+	clang $(CFLAGS) -fobjc-arc -o $@ t_texture_lifecycle.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(GFX) $(FW)

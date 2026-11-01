@@ -4278,8 +4278,11 @@ void mtl_tb2_stats(uint64_t *binds, uint64_t *made, uint64_t *fail, uint64_t *co
 // The ID stays registered, as in the game's texture pool, but its storage is gone: nothing may make its texture until the game registers the ID again. A draw never binds
 // such an ID; a walk over every ID does (pool_gpu, which also checks tex_storage_live). Under g_rmu
 static void treg_gone(treg_t *r) {
+    // Invalidate snapshots again under g_rmu: one can have been built after
+    // pool removal bumped the generation but before this ID was marked gone.
+    if (!r->gone || r->view || r->alt || r->im) g_reg_gen++;
     r->gone = 1;
-    if (r->view) { defer_obj_unref((__bridge id)r->view); CFRelease(r->view); r->view = NULL; r->view_id = r->view_rid = 0; treg_drop_im(r); }
+    treg_drop_views(r);
 }
 static void treg_drop_pool_views(const void *pool) {
     os_unfair_lock_lock(&g_rmu);
