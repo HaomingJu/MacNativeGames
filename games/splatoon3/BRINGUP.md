@@ -252,6 +252,13 @@ in about 89% of pixels and were byte-identical; one normal-looking run had no
 NaNs in either copy. The tool commits and waits for GPU work, so these results
 show persistence across the observed interval but do not establish the first
 writer or prove the behavior is independent of diagnostic synchronization.
+An additional bounded private cold-start probe associated the affected scene
+target with an observed texture instance. Its first observed Load-before and
+pass-after snapshots were entirely zero in one normal-looking run and one
+later corrupted run. In each case the two raw snapshots matched byte for byte.
+This places the corrupted run's NaNs after the early observed point, but does
+not identify the operation that produced them or rule out unobserved aliases;
+the diagnostic adds copies and GPU synchronization.
 Two tutorial frames were captured with per-draw diagnostics: no occurrence of
 the vertex shader with unresolved stores was observed among 1,315 draw records
 or their recorded bindings. This limited sample does not cover other frames,
