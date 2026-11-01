@@ -267,6 +267,18 @@ and a later view of the Crater looked normal. The observed invalid values can
 therefore be transient and are not by themselves proof of the cause of the
 visible corruption. Several draws could have written the target during the
 interval, and diagnostic copies and synchronization can affect timing.
+In a further private run a bounded GPU-ordered probe observed the same target
+change from finite values before a single-draw pass to non-finite values in
+about 97% of its pixels after the pass. A later screenshot in that run showed
+the reported black-and-white Crater corruption. The probe's extra copies and
+periodic waits affect execution timing; the source textures and other shader
+inputs were not captured at the draw, so this observation neither identifies
+the first invalid input nor proves that the draw alone caused the later image.
+An independent synthetic Metal test showed that the default floating-point
+mode used by this private full library can fold `x/x` to one even for zero,
+infinity or NaN inputs, whereas the tested safe mode preserves the NaN. This
+is a real semantic difference, not yet evidence that changing a game shader's
+mode fixes the observed rendering.
 Two tutorial frames were captured with per-draw diagnostics: no occurrence of
 the vertex shader with unresolved stores was observed among 1,315 draw records
 or their recorded bindings. This limited sample does not cover other frames,
