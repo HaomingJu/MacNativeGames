@@ -344,6 +344,15 @@ consistent with a feedback path that propagates invalid values,
 but does not identify the first source of those values or prove how the
 shaders sampled individual pixels. Binding and ordering were checked for the
 captured run; the probe still adds copies, pass splits and synchronization.
+A subsequent same-frame GPU-ordered probe captured the full-resolution input
+immediately before the half-resolution production pass and the latter's
+output immediately after Store. The former matched the later full-resolution
+snapshot byte for byte; the latter matched both downstream input snapshots.
+In that run the half-resolution NaN mask exactly matched whether each 2-by-2
+region of the full-resolution input contained a NaN. The paired snapshots
+confirm that the observed invalid values passed through this producer and
+were fed back to the later draws. They do not identify the first origin of the
+invalid values, and the instrumentation can alter timing.
 Separate resource-lifetime tests found that a pool invalidation could leave a
 fitted texture view cached, and a handle-pool snapshot built during the gap
 between pool removal and descriptor invalidation could retain an old resource
