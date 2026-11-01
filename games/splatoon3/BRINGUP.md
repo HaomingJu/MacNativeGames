@@ -167,6 +167,15 @@ ink with the player's ink. It continued responding to movement and shooting
 through the observed scenes. The supervisor sent SIGTERM at its preset limit
 and the host logged a graceful exit. Only the initial save commit was observed;
 this does not establish that later tutorial progress is expected to be saved.
+Another offline test started from a copy of the existing test save, completed
+character and companion creation, and reached movement, shooting and wall
+climbing exercises using live inputs. It ended at the 30-minute diagnostic
+limit without a host crash marker. One save commit was logged; restarting from
+a further copy of that run's committed save returned to character creation.
+This does not establish whether the tutorial should have reached a persistent
+checkpoint or rule out a game save integration problem. The original test save
+was not replaced, and later gameplay and the previously reported crash remain
+unverified by this run.
 A source comparison for the private gameplay host found only disabled input
 diagnostics and an unused screenshot command differing from the worktree's
 runtime, aside from newly added test files. This is still an experiment using
