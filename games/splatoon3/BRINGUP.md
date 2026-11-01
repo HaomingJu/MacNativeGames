@@ -361,6 +361,16 @@ input contained NaNs in about 401,000 of 518,400 pixels, and a later screenshot
 showed the black-and-white scene. This validates the observed copy and binding
 path, not whether changing the invalid values would repair the output; the
 capture is limited by added synchronization and potential unobserved access.
+In a separate isolated single-frame intervention, the two draws sampled
+independent copies with only NaN channels replaced by zero; the source
+texture matched byte for byte before and after each draw. Unlike an earlier
+black-scene observation, neither draw added NaNs to the full-resolution
+target, although that target already contained about 1.4 million invalid
+pixels beforehand. The runs used different frames and sessions, and the
+intervention can change color, depth, discard and visibility results. It
+supports propagation through these inputs but neither identifies the initial
+source nor repairs the existing invalid target contents; it remains private
+diagnostic code.
 Separate resource-lifetime tests found that a pool invalidation could leave a
 fitted texture view cached, and a handle-pool snapshot built during the gap
 between pool removal and descriptor invalidation could retain an old resource
