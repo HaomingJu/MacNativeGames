@@ -50,7 +50,8 @@ def prepare_state(path):
     return path
 
 
-def child_env(cfg, state, hostseg_diag=False, cmdstat=False, record_path=None, replay_path=None, control_path=None):
+def child_env(cfg, state, hostseg_diag=False, cmdstat=False, record_path=None, replay_path=None, control_path=None,
+              conservative_attachments=False):
     """Allowlist rather than inheriting cloud sync, input scripts or profiles."""
     env = {'PATH': '/usr/bin:/bin', 'HOME': str(state), 'TMPDIR': str(state / 'temp'),
             'DM_ROOT': str(state), 'DM_SAVE': str(state / 'save'),
@@ -61,6 +62,8 @@ def child_env(cfg, state, hostseg_diag=False, cmdstat=False, record_path=None, r
         env['DM_NVN_HOSTSEG_DIAG'] = '1'
     if cmdstat:
         env['DM_NVN_CMDSTAT'] = '1'
+    if conservative_attachments:
+        env['DM_NVN_UNWRITTEN_DC'] = '0'
     if record_path is not None:
         env['DM_REC'] = str(record_path)
     if replay_path is not None:
@@ -156,7 +159,8 @@ def already_running(host):
     return any(line.strip().startswith(host + ' ') for line in listing.splitlines())
 
 
-def run(cfg, hostseg_diag=False, cmdstat=False, record=False, replay_name=None, timeout_seconds=None, save_test=False):
+def run(cfg, hostseg_diag=False, cmdstat=False, record=False, replay_name=None, timeout_seconds=None, save_test=False,
+        conservative_attachments=False):
     if sum((bool(record), replay_name is not None, bool(save_test))) > 1:
         raise ValueError('recording, replay and save test are mutually exclusive')
     if timeout_seconds is not None and (not (replay_name is not None or save_test) or not 1 <= timeout_seconds <= 3600):
@@ -239,7 +243,8 @@ def run(cfg, hostseg_diag=False, cmdstat=False, record=False, replay_name=None, 
             try:
                 child = subprocess.Popen(cmd, cwd=state, env=child_env(cfg, state, hostseg_diag, cmdstat,
                                                                      recording / 'input.txt' if recording else None,
-                                                                     replay_path, control_path), stdout=log,
+                                                                     replay_path, control_path,
+                                                                     conservative_attachments=conservative_attachments), stdout=log,
                                          stderr=subprocess.STDOUT, pass_fds=(fd,), start_new_session=True)
                 try:
                     rc = child.wait(timeout=timeout_seconds)
@@ -269,6 +274,7 @@ def run(cfg, hostseg_diag=False, cmdstat=False, record=False, replay_name=None, 
         result['duration_seconds'] = round(time.monotonic() - started_monotonic, 1)
         result['host_segment_diagnostics_requested'] = bool(hostseg_diag)
         result['command_statistics_requested'] = bool(cmdstat)
+        result['conservative_attachments_requested'] = bool(conservative_attachments)
         result['mode'] = 'record' if record else 'replay' if replay_name is not None else 'save_test' if save_test else 'manual'
         result['timed_out'] = timed_out
         result['forced_shutdown'] = forced_shutdown
@@ -316,6 +322,8 @@ def main():
                         help='enable aggregate command-segment diagnostics in an instrumented host')
     parser.add_argument('--cmdstat', action='store_true',
                         help='record command usage statistics; may affect performance')
+    parser.add_argument('--conservative-attachments', action='store_true',
+                        help='disable unwritten-attachment discard optimization for a graphics comparison')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--record', action='store_true', help='capture inputs and a private pre-run save snapshot')
     mode.add_argument('--replay', metavar='RECORDING', help='replay a recording using a separate scratch save')
@@ -330,7 +338,7 @@ def main():
         return run(cfg, hostseg_diag=args.hostseg_diag, cmdstat=args.cmdstat,
                    record=args.record, replay_name=replay,
                    timeout_seconds=args.timeout if args.timeout is not None else (1200 if replay else 180 if args.save_test else None),
-                   save_test=args.save_test)
+                   save_test=args.save_test, conservative_attachments=args.conservative_attachments)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print('无法启动测试：' + str(exc), file=sys.stderr)
         return 1

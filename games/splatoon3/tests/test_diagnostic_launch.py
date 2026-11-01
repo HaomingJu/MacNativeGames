@@ -81,11 +81,16 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(env['DM_LANG'], 'zh-Hans')
         self.assertNotIn('DM_NVN_HOSTSEG_DIAG', env)
         self.assertNotIn('DM_NVN_CMDSTAT', env)
+        self.assertNotIn('DM_NVN_UNWRITTEN_DC', env)
         diagnostic = mod.child_env({'romfs': '/a', 'shader_map': '/b', 'metal': '/c'},
                                    Path('/private/test'), hostseg_diag=True, cmdstat=True)
         self.assertEqual(diagnostic['DM_NVN_HOSTSEG_DIAG'], '1')
         self.assertEqual(diagnostic['DM_NVN_CMDSTAT'], '1')
         self.assertEqual(diagnostic['DM_SAVE'], env['DM_SAVE'])
+        conservative = mod.child_env({'romfs': '/a', 'shader_map': '/b', 'metal': '/c'},
+                                     Path('/private/test'), conservative_attachments=True)
+        self.assertEqual(conservative['DM_NVN_UNWRITTEN_DC'], '0')
+        self.assertEqual(conservative['DM_SAVE'], env['DM_SAVE'])
         for name in ('DM_SAVE_SYNC', 'DM_KEYS', 'DM_CTL', 'PYTHONPATH', 'DYLD_INSERT_LIBRARIES'):
             self.assertNotIn(name, env)
 
@@ -134,9 +139,31 @@ class DiagnosticTests(unittest.TestCase):
             self.assertGreaterEqual(result['duration_seconds'], 0)
             self.assertFalse(result['host_segment_diagnostics_requested'])
             self.assertFalse(result['command_statistics_requested'])
+            self.assertFalse(result['conservative_attachments_requested'])
             self.assertNotIn('secret-private-data', json.dumps(result))
             self.assertIn('private-stack', (reports[0] / 'host.log').read_text())
             self.assertIn('private-stack', (reports[0] / 'host-crash.log').read_text())
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS sandbox test')
+    def test_conservative_attachments_cli_reaches_host_and_summary(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            host, modules, romfs, shmap, metal = (root / x for x in ('fakehost', 'modules', 'rom', 'map', 'metal'))
+            modules.mkdir(); metal.mkdir(); romfs.touch(); shmap.touch()
+            for f in ('main.patched.bin', 'sdk.patched.bin'): (modules / f).touch()
+            host.write_text('#!/bin/sh\n[ "$DM_NVN_UNWRITTEN_DC" = 0 ] || exit 3\nexit 0\n')
+            host.chmod(0o700)
+            cfg = {'state': str(root / 'state'), 'host': str(host), 'modules': str(modules),
+                   'romfs': str(romfs), 'shader_map': str(shmap), 'metal': str(metal)}
+            config = root / 'config.json'; config.write_text(json.dumps(cfg))
+            proc = subprocess.run([sys.executable, str(ROOT / 'diagnostic_launch.py'), '--config', str(config),
+                                   '--conservative-attachments'], capture_output=True, text=True, timeout=20)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            reports = list((root / 'state' / 'reports').iterdir())
+            self.assertEqual(len(reports), 1)
+            result = json.loads((reports[0] / 'summary.json').read_text())
+            self.assertTrue(result['conservative_attachments_requested'])
+            self.assertEqual(result['exit_code'], 0)
 
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS sandbox test')
     def test_interrupt_requests_host_termination_and_writes_report(self):

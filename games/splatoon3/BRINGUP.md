@@ -207,6 +207,25 @@ origins and were classified as established-recording segments; 490, 561 and
 show that some reclamation occurred, but not why the remaining segments stayed
 busy or whether excessive production or incorrect lifetime tracking caused
 the growth. No causal relationship with focus changes has been established.
+In a later 2 GiB experiment one user-operated session reached the cap and
+aborted; another exited without a host crash and committed twice. The player
+reported severe black-and-white scene rendering. Restarting from an isolated
+copy of that save restored post-tutorial progress, and an offline test
+independently reproduced the visual corruption in the Crater. Captured
+intermediate render targets were already abnormal before the final window
+presentation; target reuse prevents identifying the first faulty pass from
+end-of-frame captures alone. A texture-type mismatch logged elsewhere was not
+observed in that frame's captured pass records and is not established as its
+cause.
+Across separate runs from the same save, one older host with the independent
+unwritten-attachment optimization disabled produced a normal-looking Crater
+view; its default mode produced severe corruption. A same-process toggle back
+on did not immediately reproduce the issue. A host rebuilt with the invalid
+unwritten DontCare decision removed still produced corruption by default,
+while disabling the associated diagnostic branch produced a normal-looking
+view. Disabling deferred uniform updates in a further default-branch run did
+not eliminate corruption. These experiments show a timing- or state-sensitive
+association, not a proven root cause or a graphics correctness guarantee.
 Two tutorial frames were captured with per-draw diagnostics: no occurrence of
 the vertex shader with unresolved stores was observed among 1,315 draw records
 or their recorded bindings. This limited sample does not cover other frames,

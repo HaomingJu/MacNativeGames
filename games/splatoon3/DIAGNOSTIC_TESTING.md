@@ -23,6 +23,16 @@ An optional `--cmdstat` switch enables the host's command recording and grant
 statistics. It is off by default and can affect performance, so diagnostic
 frame timings must not be used as a normal-play performance measurement.
 
+`--conservative-attachments` sets `DM_NVN_UNWRITTEN_DC=0` for older diagnostic
+hosts that implement the unwritten-attachment discard optimization; the choice
+is recorded in the summary. The current source no longer uses this optimization
+in store decisions, so the switch does not change those decisions in a host
+built from it. A limited offline comparison using an older host in the same
+post-tutorial area showed normal color when the option was disabled and severe
+black-and-white rendering in a default run; a later same-process toggle did not
+reproduce the issue immediately. These observations do not establish graphics
+correctness in other scenes, and disabling the optimization can affect performance.
+
 Each launch uses an independently marked persistent save namespace and a new
 private report directory. No existing game save is migrated. Only explicit
 environment variables are passed to the host, and cloud save sync is not set.
