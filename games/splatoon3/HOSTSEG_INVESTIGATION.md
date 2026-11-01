@@ -21,6 +21,18 @@ Chinese was visible. These are player observations, not conclusions inferred
 from the host log. They do not establish that the language setting caused the
 failure or that the tutorial progress was saved.
 
+In the next private diagnostic run, all 4,096 busy segments at exhaustion
+were attributed by the experimental counter to recordings already in progress;
+none were classified as beginning before the first record. One sampled frame
+requested more than 1,500 segments. During preceding ordinary frames, the
+reported command-recording volume was roughly 200–260 KiB per frame. These
+figures come from instrumented runs, not a performance baseline, and the
+ownership categories inherit the original code's unproven assumptions.
+The usual command-statistics report covers only completed 300-frame windows;
+a diagnostic-only follow-up now flushes the partial window at exhaustion and
+separately counts the allocator fallback path. It does not change allocation,
+reclamation or the size limit, and has only been tested synthetically.
+
 The existing source derives a segment's owner from a range of guest addresses.
 That range inference and the lifetime of each command buffer's current cursor
 need further investigation. In particular, consider these adversarial cases:
