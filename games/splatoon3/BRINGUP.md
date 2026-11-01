@@ -380,6 +380,17 @@ indexed accesses. A synthetic Metal test showed that this host can read the
 underlying buffer beyond the nominal bound range, but the executed indices
 and the original platform's out-of-range behavior remain unverified. Neither
 the static accesses nor this single observed pass establish the root cause.
+A separate synthetic Metal test on the development Mac examined the observed
+source-alpha blend configuration without game inputs. A fragment with infinite
+RGB and zero alpha produced RGB NaNs in both RGBA16Float and RG11B10Float
+targets with blending enabled; without blending it produced infinity. Finite
+inputs and a finite nonzero-alpha blend passed their controls. This confirms a
+possible route through the host blend stage, but it does not show that the
+game's fragment produced infinity or establish the original GPU's behavior.
+Another synthetic fragment produced infinity from a zero base and negative
+exponent using log2, multiplication and exp2, after which zero-alpha blending
+produced NaN; finite controls passed. The game's actual branch and input
+values remain unverified.
 Separate resource-lifetime tests found that a pool invalidation could leave a
 fitted texture view cached, and a handle-pool snapshot built during the gap
 between pool removal and descriptor invalidation could retain an old resource
