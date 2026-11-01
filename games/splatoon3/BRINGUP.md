@@ -245,6 +245,13 @@ writer or resource state in the captured run, but the extra copies and barriers
 can affect timing and do not establish the original source of the invalid
 values. The capture technique passed an independent synthetic order/preservation
 test; it remains a private diagnostic, not a production change.
+A second private diagnostic captured the same texture after a late pass and
+before a later pass in the immediately following frame, checking object, serial,
+format, extent and subresource. In an abnormal run both copies contained NaNs
+in about 89% of pixels and were byte-identical; one normal-looking run had no
+NaNs in either copy. The tool commits and waits for GPU work, so these results
+show persistence across the observed interval but do not establish the first
+writer or prove the behavior is independent of diagnostic synchronization.
 Two tutorial frames were captured with per-draw diagnostics: no occurrence of
 the vertex shader with unresolved stores was observed among 1,315 draw records
 or their recorded bindings. This limited sample does not cover other frames,
