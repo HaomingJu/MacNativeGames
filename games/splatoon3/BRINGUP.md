@@ -287,6 +287,15 @@ session still showed black-and-white corruption. Because the symptom is
 intermittent and the experiment changed only two shaders, this neither proves
 safe mode makes the output worse nor rules out issues in other shaders; it
 does show that this limited change alone does not reliably fix the scene.
+In another private run, a GPU-ordered capture tied to the same shader pair
+recorded the actual RGBA16Float input, the target before and after a single
+draw, and its bound index and vertex sources. About 41% of input pixels had a
+NaN RGB component before the draw. The target already had 6,341 NaN pixels
+before it and about 864,000 afterwards; a later screenshot in this run showed
+the severe black-and-white scene. The input's invalid values predate this
+draw and are consistent with propagation, but a single capture cannot prove
+the origin or rule out other contributors. This diagnostic synchronizes and
+copies resources and can alter timing.
 Two tutorial frames were captured with per-draw diagnostics: no occurrence of
 the vertex shader with unresolved stores was observed among 1,315 draw records
 or their recorded bindings. This limited sample does not cover other frames,
