@@ -259,6 +259,14 @@ later corrupted run. In each case the two raw snapshots matched byte for byte.
 This places the corrupted run's NaNs after the early observed point, but does
 not identify the operation that produced them or rule out unobserved aliases;
 the diagnostic adds copies and GPU synchronization.
+A subsequent private temporal probe sampled the same target at 16-frame
+intervals during the transition into the Crater. Two successive snapshots had
+no NaNs and were byte-identical; the following snapshot contained NaNs in
+about 53% of pixels. The window was still on a loading screen at the capture,
+and a later view of the Crater looked normal. The observed invalid values can
+therefore be transient and are not by themselves proof of the cause of the
+visible corruption. Several draws could have written the target during the
+interval, and diagnostic copies and synchronization can affect timing.
 Two tutorial frames were captured with per-draw diagnostics: no occurrence of
 the vertex shader with unresolved stores was observed among 1,315 draw records
 or their recorded bindings. This limited sample does not cover other frames,
