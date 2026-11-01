@@ -200,6 +200,13 @@ not establish whether the accumulation came from unknown segment origins,
 known origins that were not reclaimed, or unusually high command production.
 There is no evidence that the requested Chinese language directly caused this
 failure; the preceding English run also borrowed host segments.
+Three later user-operated tests with the private aggregate instrumentation also
+reached the 1 GiB cap. In each final sample all 4,096 busy segments had known
+origins and were classified as established-recording segments; 490, 561 and
+915 reclamations had occurred respectively during those runs. These counters
+show that some reclamation occurred, but not why the remaining segments stayed
+busy or whether excessive production or incorrect lifetime tracking caused
+the growth. No causal relationship with focus changes has been established.
 Two tutorial frames were captured with per-draw diagnostics: no occurrence of
 the vertex shader with unresolved stores was observed among 1,315 draw records
 or their recorded bindings. This limited sample does not cover other frames,

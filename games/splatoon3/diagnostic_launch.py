@@ -14,6 +14,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 import replay_support
 
@@ -74,15 +75,42 @@ def summary(log_path, returncode, requested_exit):
     # contents are copied. The full private host log can include any of these.
     counts = {'save_commits': 0, 'red_diagnostics': 0, 'host_crash_markers': 0}
     command_memory_limit = False
+    segment = None
+    categories = None
+    segment_samples = 0
+    save_failures = 0
+    segment_pattern = re.compile(
+        r'host segment diagnostics: frame (\d+), lends this frame (\d+), peak lends/frame (\d+); '
+        r'busy known (\d+) \((\d+) KB\), busy unknown (\d+) \((\d+) KB\), '
+        r'free (\d+) \((\d+) KB\), reclaimed (\d+)')
+    category_pattern = re.compile(
+        r'host segment origin categories: outside recording (\d+), first-record (\d+), established recording (\d+)')
+    segment_names = ('frame', 'lends_this_frame', 'peak_lends_per_frame', 'busy_known_segments',
+                     'busy_known_kib', 'busy_unknown_segments', 'busy_unknown_kib',
+                     'free_segments', 'free_kib', 'reclaimed_segments')
     with open(log_path, encoding='utf-8', errors='replace') as log:
         for line in log:
             counts['save_commits'] += bool(re.search(r'\bsave commit #\d+:', line))
             counts['red_diagnostics'] += '[RED]' in line
             counts['host_crash_markers'] += '[dm] CRASH sig=' in line
+            save_failures += bool('[RED] save commit' in line or '[RED] save transaction:' in line)
+            match = segment_pattern.search(line)
+            if match:
+                segment = dict(zip(segment_names, map(int, match.groups())))
+                segment_samples += 1
+                categories = None  # Only attach categories printed after this sample.
+            match = category_pattern.search(line)
+            if match and segment is not None:
+                categories = dict(zip(('outside_recording', 'first_record', 'established_recording'),
+                                      map(int, match.groups())))
             if 'NVN command memory: the game\'s pool is empty and host-lent segments reached' in line:
                 command_memory_limit = True
     return {'tool': 'experimental manual test', 'exit_code': returncode,
             'requested_termination': requested_exit, 'counts': counts,
+            'save_failure_diagnostics': save_failures,
+            'host_segment_samples': segment_samples,
+            'last_host_segment_sample': segment,
+            'last_host_segment_origin_categories': categories,
             'command_memory_limit_reported': command_memory_limit,
             'limitations': 'A clean exit or a commit does not prove saved progress or gameplay correctness.'}
 
@@ -179,6 +207,8 @@ def run(cfg, hostseg_diag=False, cmdstat=False, record=False, replay_name=None, 
         os.close(fd)
         raise
     raw = report / 'host.log'
+    started_at = datetime.now(timezone.utc)
+    started_monotonic = time.monotonic()
     requested_exit = False
     timed_out = False
     forced_shutdown = False
@@ -235,6 +265,10 @@ def run(cfg, hostseg_diag=False, cmdstat=False, record=False, replay_name=None, 
             log.flush()
             os.fsync(log.fileno())
         result = summary(raw, rc, requested_exit)
+        result['started_at_utc'] = started_at.isoformat()
+        result['duration_seconds'] = round(time.monotonic() - started_monotonic, 1)
+        result['host_segment_diagnostics_requested'] = bool(hostseg_diag)
+        result['command_statistics_requested'] = bool(cmdstat)
         result['mode'] = 'record' if record else 'replay' if replay_name is not None else 'save_test' if save_test else 'manual'
         result['timed_out'] = timed_out
         result['forced_shutdown'] = forced_shutdown

@@ -46,6 +46,35 @@ class DiagnosticTests(unittest.TestCase):
             self.assertTrue(result['command_memory_limit_reported'])
             self.assertNotIn('SECRET', json.dumps(result))
 
+    def test_summary_extracts_last_aggregate_sample_and_save_failure(self):
+        with tempfile.TemporaryDirectory() as name:
+            log = Path(name) / 'host.log'
+            log.write_text(
+                '[nvn] host segment diagnostics: frame 1, lends this frame 1, peak lends/frame 1; '
+                'busy known 1 (4 KB), busy unknown 0 (0 KB), free 0 (0 KB), reclaimed 0\n'
+                '[nvn] host segment origin categories: outside recording 1, first-record 0, established recording 0\n'
+                '[nvn] host segment diagnostics: frame 22, lends this frame 4, peak lends/frame 9; '
+                'busy known 3 (768 KB), busy unknown 2 (512 KB), free 1 (256 KB), reclaimed 8\n'
+                '[nvn] host segment origin categories: outside recording 2, first-record 1, established recording 2\n'
+                '[RED] save commit refused: SECRET\n')
+            result = mod.summary(log, 134, False)
+            self.assertEqual(result['host_segment_samples'], 2)
+            self.assertEqual(result['last_host_segment_sample']['frame'], 22)
+            self.assertEqual(result['last_host_segment_sample']['busy_unknown_kib'], 512)
+            self.assertEqual(result['last_host_segment_sample']['reclaimed_segments'], 8)
+            self.assertEqual(result['last_host_segment_origin_categories']['first_record'], 1)
+            self.assertEqual(result['save_failure_diagnostics'], 1)
+            self.assertNotIn('SECRET', json.dumps(result))
+
+    def test_missing_and_incomplete_samples_are_not_inferred(self):
+        with tempfile.TemporaryDirectory() as name:
+            log = Path(name) / 'host.log'
+            log.write_text('[nvn] host segment origin categories: outside recording 1, first-record 0, established recording 0\n')
+            result = mod.summary(log, 0, False)
+            self.assertEqual(result['host_segment_samples'], 0)
+            self.assertIsNone(result['last_host_segment_sample'])
+            self.assertIsNone(result['last_host_segment_origin_categories'])
+
     def test_environment_allowlist_excludes_inherited_overrides(self):
         env = mod.child_env({'romfs': '/a', 'shader_map': '/b', 'metal': '/c'}, Path('/private/test'))
         self.assertEqual(env['DM_SAVE'], '/private/test/save')
@@ -101,6 +130,10 @@ class DiagnosticTests(unittest.TestCase):
             result = json.loads((reports[0] / 'summary.json').read_text())
             self.assertEqual(result['exit_code'], 139)
             self.assertEqual(result['counts']['host_crash_markers'], 1)
+            self.assertIn('started_at_utc', result)
+            self.assertGreaterEqual(result['duration_seconds'], 0)
+            self.assertFalse(result['host_segment_diagnostics_requested'])
+            self.assertFalse(result['command_statistics_requested'])
             self.assertNotIn('secret-private-data', json.dumps(result))
             self.assertIn('private-stack', (reports[0] / 'host.log').read_text())
             self.assertIn('private-stack', (reports[0] / 'host-crash.log').read_text())

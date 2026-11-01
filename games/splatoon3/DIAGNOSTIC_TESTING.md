@@ -51,6 +51,16 @@ them in their private directory; do not attach or publish them. On the same
 Mac, tell Codex the test time or the report folder so it can inspect them
 locally. No save files or keys are placed in the report folder.
 
+The summary also records the UTC start time, elapsed duration, requested
+diagnostics, save-commit failure messages, and the last available aggregate
+host-segment sample (including known/unknown busy segments, free segments,
+reclaims and origin categories). Missing samples are `null`, not zero. The
+origin categories describe host diagnostic bookkeeping, not a proven root
+cause; the underlying counters and command-statistics lines remain in the
+private log. Sample and category lines are emitted separately and can
+interleave between threads; do not assume they are an atomic pair. Diagnostic
+collection can alter timing and does not fix the crash.
+
 Synthetic tests need no game files:
 
 ```sh
