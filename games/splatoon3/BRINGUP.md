@@ -313,6 +313,15 @@ white. The next recorded frame used Load/Store for the full-resolution target
 in several earlier passes, but those records alone cannot identify the first
 writer or rule out unobserved aliases. This points investigation toward earlier
 full-resolution writes and cross-frame contents; it does not prove causation.
+A private ordered probe sampled every observed Store of that full-resolution
+target across two stable-scene frames, including multi-attachment passes. In
+each frame a seven-draw pass changed roughly 346,000 finite pixels to NaN,
+and a later full-screen pass changed roughly 28,000 more. An earlier pass
+restored some pixels to finite values; most of the first pass's newly invalid
+pixels overlapped that restored region. The captured frame-end contents were
+identical to the next captured frame's first pass output. These snapshots
+show a recurring sequence in the instrumented run, not which draw, input or
+blend operation causes it; GPU copies and synchronization can perturb timing.
 Separate resource-lifetime tests found that a pool invalidation could leave a
 fitted texture view cached, and a handle-pool snapshot built during the gap
 between pool removal and descriptor invalidation could retain an old resource
