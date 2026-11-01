@@ -331,6 +331,15 @@ sequences, including rejection cases, but do not establish equivalence for all
 game states. The run does not yet distinguish invalid fragment outputs,
 sampled inputs or blending, and its extra passes and synchronization can
 change timing.
+A further instrumented run captured the actual shared half-resolution input
+immediately before those two draws. The two input snapshots matched byte for
+byte and each had NaNs in about 77% of pixels; the full-resolution target
+gained invalid pixels after each draw. The recorded pass dependency indicates
+that the input is produced from the full-resolution target in an earlier
+stage. This is consistent with a feedback path that propagates invalid values,
+but does not identify the first source of those values or prove how the
+shaders sampled individual pixels. Binding and ordering were checked for the
+captured run; the probe still adds copies, pass splits and synchronization.
 Separate resource-lifetime tests found that a pool invalidation could leave a
 fitted texture view cached, and a handle-pool snapshot built during the gap
 between pool removal and descriptor invalidation could retain an old resource
