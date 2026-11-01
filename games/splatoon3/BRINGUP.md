@@ -279,6 +279,14 @@ mode used by this private full library can fold `x/x` to one even for zero,
 infinity or NaN inputs, whereas the tested safe mode preserves the NaN. This
 is a real semantic difference, not yet evidence that changing a game shader's
 mode fixes the observed rendering.
+An isolated A/B experiment rebuilt the two shaders used by that observed draw
+with safe floating-point mode; the corresponding original-mode libraries were
+first reproduced byte for byte. Both versions loaded and the draw appeared in
+each sampled session. The baseline session looked normal, while the safe-mode
+session still showed black-and-white corruption. Because the symptom is
+intermittent and the experiment changed only two shaders, this neither proves
+safe mode makes the output worse nor rules out issues in other shaders; it
+does show that this limited change alone does not reliably fix the scene.
 Two tutorial frames were captured with per-draw diagnostics: no occurrence of
 the vertex shader with unresolved stores was observed among 1,315 draw records
 or their recorded bindings. This limited sample does not cover other frames,
