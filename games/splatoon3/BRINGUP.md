@@ -371,6 +371,15 @@ intervention can change color, depth, discard and visibility results. It
 supports propagation through these inputs but neither identifies the initial
 source nor repairs the existing invalid target contents; it remains private
 diagnostic code.
+An isolated transition probe observed a matching half-resolution pass clear
+to finite values and then Store NaNs in 128,590 pixels after one draw. Two
+captured floating-point texture inputs were finite; other input types and
+later draws are outside the capture. One fragment constant buffer had a
+432-byte bound range, while static shader code included potentially larger
+indexed accesses. A synthetic Metal test showed that this host can read the
+underlying buffer beyond the nominal bound range, but the executed indices
+and the original platform's out-of-range behavior remain unverified. Neither
+the static accesses nor this single observed pass establish the root cause.
 Separate resource-lifetime tests found that a pool invalidation could leave a
 fitted texture view cached, and a handle-pool snapshot built during the gap
 between pool removal and descriptor invalidation could retain an old resource
