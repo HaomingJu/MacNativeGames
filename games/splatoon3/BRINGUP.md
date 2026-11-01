@@ -353,6 +353,14 @@ region of the full-resolution input contained a NaN. The paired snapshots
 confirm that the observed invalid values passed through this producer and
 were fed back to the later draws. They do not identify the first origin of the
 invalid values, and the instrumentation can alter timing.
+A private observation-only experiment replaced each of the two sampled inputs
+with an independent, byte-identical copy for one draw, then restored the
+original argument block. Both actual bound inputs and their copies matched
+byte for byte; a same-frame tone-pass output was captured after Store. Each
+input contained NaNs in about 401,000 of 518,400 pixels, and a later screenshot
+showed the black-and-white scene. This validates the observed copy and binding
+path, not whether changing the invalid values would repair the output; the
+capture is limited by added synchronization and potential unobserved access.
 Separate resource-lifetime tests found that a pool invalidation could leave a
 fitted texture view cached, and a handle-pool snapshot built during the gap
 between pool removal and descriptor invalidation could retain an old resource
