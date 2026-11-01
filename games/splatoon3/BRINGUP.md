@@ -336,7 +336,11 @@ immediately before those two draws. The two input snapshots matched byte for
 byte and each had NaNs in about 77% of pixels; the full-resolution target
 gained invalid pixels after each draw. The recorded pass dependency indicates
 that the input is produced from the full-resolution target in an earlier
-stage. This is consistent with a feedback path that propagates invalid values,
+stage in the next recorded frame, not in the captured frame itself. In the
+captured frame the input NaN mask exactly matched whether each corresponding
+2-by-2 region of the earlier full-resolution snapshot contained a NaN. This
+is strong correlation, not a direct capture of the input's production. It is
+consistent with a feedback path that propagates invalid values,
 but does not identify the first source of those values or prove how the
 shaders sampled individual pixels. Binding and ordering were checked for the
 captured run; the probe still adds copies, pass splits and synchronization.
