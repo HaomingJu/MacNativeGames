@@ -53,6 +53,17 @@ per-frame timeline and cannot be combined to infer exact allocation rates or
 the lifetime of individual command handles. The player's description identifies
 the scene, but the report alone does not identify the cause of the growth.
 
+At the player's request a separate private diagnostic host was prepared with a
+2 GiB segment cap instead of 1 GiB. It also samples counts of distinct exact
+inferred owner ranges and their largest shared group, without logging ranges.
+The aggregation was checked using synthetic inputs. A 45-second offline smoke
+test from a copied save reached the frame loop and stopped at its time limit
+without a host crash. This does not cover the reported post-tutorial scene or
+show whether growth eventually stops; a higher cap is an experiment, not a
+fix. Exact range matches inherit the allocator's unverified origin inference,
+and separately emitted log lines can interleave across threads. The previous
+host and the original test save were preserved.
+
 A later offline diagnostic copied the player's existing isolated test save to
 a fresh scratch namespace and started without any recorded input. The visible
 game returned to character creation, rather than the reported post-tutorial
