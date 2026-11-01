@@ -25,6 +25,54 @@ static void decisions(void) {
     }
 }
 
+// Exercise production initialization and lookahead with all eight color slots
+// plus both planes of a combined depth-stencil attachment. No GPU work uses
+// this descriptor; each logical color slot has its own synthetic tex_t.
+static void ten_attachments(id<MTLDevice> dev) {
+    MTLTextureDescriptor *cd = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:8 height:8 mipmapped:NO];
+    cd.usage = MTLTextureUsageRenderTarget; cd.storageMode = MTLStorageModePrivate;
+    MTLTextureDescriptor *dd = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float_Stencil8 width:8 height:8 mipmapped:NO];
+    dd.usage = MTLTextureUsageRenderTarget; dd.storageMode = MTLStorageModePrivate;
+    id<MTLTexture> color = [dev newTextureWithDescriptor:cd], depth = [dev newTextureWithDescriptor:dd];
+    CHECK(color && depth, "textures for ten-attachment test created"); if (!color || !depth) return;
+    MTL4RenderPassDescriptor *pd = [MTL4RenderPassDescriptor new];
+    tex_t colors[SD_MAX_COLORS] = {0}, ds = {0};
+    memset(&R, 0, sizeof R); R.rt.n = SD_MAX_COLORS;
+    for (int i = 0; i < SD_MAX_COLORS; i++) {
+        colors[i].serial = (uint64_t)(i + 1); R.rt.color[i] = &colors[i];
+        pd.colorAttachments[i].texture = color; pd.colorAttachments[i].loadAction = MTLLoadActionLoad;
+    }
+    ds.serial = 20; R.rt.depth = &ds;
+    pd.depthAttachment.texture = depth; pd.depthAttachment.loadAction = MTLLoadActionLoad;
+    pd.stencilAttachment.texture = depth; pd.stencilAttachment.loadAction = MTLLoadActionLoad;
+    g_pass.dfmt = 0x12345678u;
+    sd_begin(pd);
+    CHECK(g_nsd == SD_MAX_ATTACHMENTS, "all ten attachments initialized");
+    CHECK(g_pass.dfmt == 0x12345678u, "initialization preserves neighboring pass state");
+    for (int i = 0; i < SD_MAX_COLORS; i++)
+        CHECK(g_sd[i].depth == 0 && g_sd[i].idx == i && g_sd[i].ser == (uint64_t)(i + 1), "color attachment bookkeeping retained");
+    CHECK(g_sd[8].depth == 1 && g_sd[9].depth == 2 && g_sd[8].ser == ds.serial && g_sd[9].ser == ds.serial,
+          "depth and stencil are tracked independently");
+    // The draw bookkeeping used to write the tenth entry over g_pass. It is
+    // diagnostics-only now, but must remain safe when enabled.
+    int prior_udc = g_udc_ab; g_udc_ab = 1;
+    S.ds.st = 1; S.ds.zpass_f = NVN_STENCIL_OP_REPLACE; S.st_wmask[0] = 0xff;
+    udc_note_draw(NULL);
+    CHECK(g_sd[9].wrote && g_sd[9].wwhy == 5, "stencil write is recorded in the tenth entry");
+    CHECK(g_pass.dfmt == 0x12345678u, "draw bookkeeping preserves neighboring pass state");
+    g_udc_ab = prior_udc; S.ds.st = 0; S.ds.zpass_f = NVN_STENCIL_OP_KEEP; S.st_wmask[0] = 0;
+    // An available but empty lookahead must fill all ten decisions as needed.
+    uint8_t token = 0, state[SD_MAX_ATTACHMENTS]; const uint8_t *ops[] = { &token };
+    memset(g_sdx_hk, 0, sizeof g_sdx_hk); memset(state, 0, sizeof state);
+    g_sdx_ok = 1; g_exec_seq = 1; g_exec_cur = &token; g_sdx_op = ops;
+    CHECK(sdx_decide(state) == 1, "ten-attachment lookahead completed");
+    for (int i = 0; i < SD_MAX_ATTACHMENTS; i++)
+        CHECK(state[i] == (5 << 2), "undecided attachment remains needed");
+    CHECK(g_pass.dfmt == 0x12345678u, "lookahead preserves neighboring pass state");
+    g_sdx_ok = 0; g_exec_seq = 0; g_exec_cur = NULL; g_sdx_op = NULL; g_nsd = 0;
+    memset(&R, 0, sizeof R);
+}
+
 static void preserve_color(id<MTLDevice> dev, id<MTLCommandQueue> q) {
     const NSUInteger w = 64, h = 16, row = 256;
     MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:w height:h mipmapped:NO];
@@ -98,7 +146,7 @@ int main(void) { @autoreleasepool {
     CHECK(dev != nil, "Metal device available");
     id<MTLCommandQueue> q = [dev newCommandQueue];
     CHECK(q != nil, "Metal queue available");
-    if (dev && q) { preserve_color(dev, q); preserve_depth_stencil(dev, q); }
+    if (dev && q) { ten_attachments(dev); preserve_color(dev, q); preserve_depth_stencil(dev, q); }
     printf("attachment store decisions and preservation: %d checks, %d failed\n", checks, failed);
     return failed != 0;
 } }

@@ -226,6 +226,15 @@ while disabling the associated diagnostic branch produced a normal-looking
 view. Disabling deferred uniform updates in a further default-branch run did
 not eliminate corruption. These experiments show a timing- or state-sensitive
 association, not a proven root cause or a graphics correctness guarantee.
+The render-pass ledger also had an independent capacity error: eight color
+attachments plus depth and stencil require ten records, but the array and
+lookahead scratch space held only nine. The corrected capacity passed synthetic
+initialization and lookahead checks, including an AddressSanitizer negative
+control that detects the old nine-entry overflow. Two private runs of the fixed
+host from the same copied save produced one normal-looking and one corrupted
+Crater view; both logged a maximum of eight attachment records. The overflow
+is therefore a real defect but was not observed in those runs and has not been
+established as the cause of this graphics corruption.
 Two tutorial frames were captured with per-draw diagnostics: no occurrence of
 the vertex shader with unresolved stores was observed among 1,315 draw records
 or their recorded bindings. This limited sample does not cover other frames,

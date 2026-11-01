@@ -24,3 +24,9 @@ build/t_render_cond: t_render_cond.m t_host_stubs.c ../nvn/nvn_mtl.m ../nvn/hle_
 build/t_store_action: t_store_action.m t_host_stubs.c ../nvn/nvn_mtl.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c $(GFX) $(wildcard ../nvn/*.h ../nvn/*.inc ../nvn/include/*.h ../tex/*.h) $(GAME_H)
 	@mkdir -p build
 	clang $(CFLAGS) -fobjc-arc -o $@ t_store_action.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(GFX) $(FW)
+
+build/t_store_action_asan: t_store_action.m t_host_stubs.c ../nvn/nvn_mtl.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c $(GFX) $(wildcard ../nvn/*.h ../nvn/*.inc ../nvn/include/*.h ../tex/*.h) $(GAME_H)
+	@mkdir -p build
+	# hle_nvn scans a packed Mach-O registration section; ASan global redzones would break that scan before the test starts. The included nvn_mtl.m remains instrumented.
+	clang $(CFLAGS) -fno-sanitize=address -c ../nvn/hle_nvn.c -o build/t_store_hle_noasan.o
+	clang $(CFLAGS) -fsanitize=address -fno-omit-frame-pointer -fobjc-arc -o $@ t_store_action.m build/t_store_hle_noasan.o ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(GFX) $(FW)
