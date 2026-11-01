@@ -296,6 +296,15 @@ the severe black-and-white scene. The input's invalid values predate this
 draw and are consistent with propagation, but a single capture cannot prove
 the origin or rule out other contributors. This diagnostic synchronizes and
 copies resources and can alter timing.
+In a later stable-scene run, the previously investigated transition shader
+did not appear in 120 recorded frames. A different 21-draw pass cleared and
+produced the half-resolution input for the same downstream shader. A private
+GPU-ordered capture verified that the stored target and the downstream bound
+input matched byte for byte and contained no RGB NaNs or infinities in one
+frame. A later screenshot in the same session still showed black-and-white
+corruption. The screenshot was not synchronized to the captured frame, but
+the result shows why the earlier transition NaNs alone cannot establish the
+cause of the persistent visual defect.
 Two tutorial frames were captured with per-draw diagnostics: no occurrence of
 the vertex shader with unresolved stores was observed among 1,315 draw records
 or their recorded bindings. This limited sample does not cover other frames,
