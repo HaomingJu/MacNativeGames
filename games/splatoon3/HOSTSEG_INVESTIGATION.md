@@ -32,6 +32,14 @@ The usual command-statistics report covers only completed 300-frame windows;
 a diagnostic-only follow-up now flushes the partial window at exhaustion and
 separately counts the allocator fallback path. It does not change allocation,
 reclamation or the size limit, and has only been tested synthetically.
+That follow-up again reached the cap. In the final flushed statistics window
+the host recorded about 276 KiB per frame, while its fallback allocated roughly
+10 segments per frame; most segments are 256 KiB. The same window recorded
+about 20 memory callback invocations per frame and no host-lent segments via the
+empty-pool callback path. This is aggregate correlation, not proof of how much of
+each individual segment was occupied or when its recorded handle ceased to be
+needed. The allocator's minimum segment size and guest callback behavior need
+targeted measurements and tests before changing them.
 
 The existing source derives a segment's owner from a range of guest addresses.
 That range inference and the lifetime of each command buffer's current cursor

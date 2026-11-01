@@ -12,6 +12,7 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 spec = importlib.util.spec_from_file_location('diagnostic_launch', ROOT / 'diagnostic_launch.py')
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)

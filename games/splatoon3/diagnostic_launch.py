@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
+import replay_support
 
 MARKER = 'Splatoon 3 isolated manual test v1\n'
 
@@ -48,7 +49,7 @@ def prepare_state(path):
     return path
 
 
-def child_env(cfg, state, hostseg_diag=False, cmdstat=False):
+def child_env(cfg, state, hostseg_diag=False, cmdstat=False, record_path=None, replay_path=None):
     """Allowlist rather than inheriting cloud sync, input scripts or profiles."""
     env = {'PATH': '/usr/bin:/bin', 'HOME': str(state), 'TMPDIR': str(state / 'temp'),
             'DM_ROOT': str(state), 'DM_SAVE': str(state / 'save'),
@@ -59,6 +60,10 @@ def child_env(cfg, state, hostseg_diag=False, cmdstat=False):
         env['DM_NVN_HOSTSEG_DIAG'] = '1'
     if cmdstat:
         env['DM_NVN_CMDSTAT'] = '1'
+    if record_path is not None:
+        env['DM_REC'] = str(record_path)
+    if replay_path is not None:
+        env['DM_KEYS'] = '@' + str(replay_path)
     return env
 
 
@@ -121,7 +126,11 @@ def already_running(host):
     return any(line.strip().startswith(host + ' ') for line in listing.splitlines())
 
 
-def run(cfg, hostseg_diag=False, cmdstat=False):
+def run(cfg, hostseg_diag=False, cmdstat=False, record=False, replay_name=None, timeout_seconds=None):
+    if record and replay_name is not None:
+        raise ValueError('recording and replay are mutually exclusive')
+    if timeout_seconds is not None and (replay_name is None or not 1 <= timeout_seconds <= 3600):
+        raise ValueError('a timeout from 1 to 3600 seconds is only valid for replay')
     validate_config(cfg)
     state = prepare_state(cfg['state'])
     lock_path = state / '.launch-lock'
@@ -131,14 +140,32 @@ def run(cfg, hostseg_diag=False, cmdstat=False):
     except BlockingIOError:
         os.close(fd)
         raise ValueError('another manual test is running')
-    if already_running(cfg['host']):
+    try:
+        if already_running(cfg['host']):
+            raise ValueError('the diagnostic host is already running')
+        # Inheriting the lock prevents a dead launcher from permitting another
+        # instance while its child is still using this save's work tree.
+        recording = None
+        recording_result = None
+        replay_path = None
+        if record:
+            recording = replay_support.create_recording(state, cfg)
+        elif replay_name is not None:
+            scratch, replay_path, snapshot, recording_result = replay_support.prepare_replay(state, cfg, replay_name)
+            marker = scratch / '.identity'
+            with marker.open('x', encoding='utf-8') as out:
+                out.write(MARKER)
+            marker.chmod(0o600)
+            state = prepare_state(scratch)
+            replay_support.copy_snapshot(snapshot, state / 'save')
+        report = Path(tempfile.mkdtemp(prefix=datetime.now().strftime('%Y%m%d-%H%M%S-'), dir=state / 'reports'))
+    except BaseException:
         os.close(fd)
-        raise ValueError('the diagnostic host is already running')
-    # Inheriting the lock prevents a dead launcher from permitting another
-    # instance while its child is still using this save's work tree.
-    report = Path(tempfile.mkdtemp(prefix=datetime.now().strftime('%Y%m%d-%H%M%S-'), dir=state / 'reports'))
+        raise
     raw = report / 'host.log'
     requested_exit = False
+    timed_out = False
+    forced_shutdown = False
     child = None
     old_handlers = {}
     def terminate(_signum, _frame):
@@ -157,10 +184,32 @@ def run(cfg, hostseg_diag=False, cmdstat=False):
             print('测试正在启动。要结束测试，请回到此窗口按 Control-C。', flush=True)
             print('报告目录：' + str(report), flush=True)
             print('日志保存在本机，可能包含游戏或个人信息；请勿直接公开分享。', flush=True)
+            if recording is not None:
+                print('操作正在录制；重放会从测试前的独立存档副本开始。', flush=True)
+            if replay_path is not None:
+                print('正在自动重放操作，使用单独的临时存档。', flush=True)
             try:
-                child = subprocess.Popen(cmd, cwd=state, env=child_env(cfg, state, hostseg_diag, cmdstat), stdout=log,
+                child = subprocess.Popen(cmd, cwd=state, env=child_env(cfg, state, hostseg_diag, cmdstat,
+                                                                     recording / 'input.txt' if recording else None,
+                                                                     replay_path), stdout=log,
                                          stderr=subprocess.STDOUT, pass_fds=(fd,), start_new_session=True)
-                rc = child.wait()
+                try:
+                    rc = child.wait(timeout=timeout_seconds)
+                except subprocess.TimeoutExpired:
+                    timed_out = True
+                    try:
+                        child.terminate()
+                    except ProcessLookupError:
+                        pass  # The host can exit between the timeout and signal.
+                    try:
+                        rc = child.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        forced_shutdown = True
+                        try:
+                            child.kill()
+                        except ProcessLookupError:
+                            pass
+                        rc = child.wait()
             except OSError as exc:
                 # Preserve startup failure in the private report too.
                 log.write('Host startup failed: ' + str(exc) + '\n')
@@ -168,11 +217,34 @@ def run(cfg, hostseg_diag=False, cmdstat=False):
             log.flush()
             os.fsync(log.fileno())
         result = summary(raw, rc, requested_exit)
+        result['mode'] = 'record' if record else 'replay' if replay_name is not None else 'manual'
+        result['timed_out'] = timed_out
+        result['forced_shutdown'] = forced_shutdown
+        if replay_path is not None:
+            result['source_route_may_be_incomplete'] = bool(recording_result.get('route_may_be_incomplete'))
+            with raw.open(encoding='utf-8', errors='replace') as stream:
+                result['replay_inputs_completed'] = any(
+                    'DM_KEYS:' in line and 'frame steps were played' in line for line in stream)
         save_crash_section(raw, report)
         with (report / 'summary.json').open('x', encoding='utf-8') as out:
             json.dump(result, out, ensure_ascii=False, indent=2)
             out.write('\n')
         (report / 'summary.json').chmod(0o600)
+        if recording is not None:
+            input_file = recording / 'input.txt'
+            input_recorded = input_file.is_file() and input_file.stat().st_size > 0
+            metadata = {'exit_code': rc, 'host_crash_markers': result['counts']['host_crash_markers'],
+                        'input_recorded': input_recorded,
+                        'route_may_be_incomplete': rc != 0 or bool(result['counts']['host_crash_markers'])}
+            with (recording / 'result.json').open('x', encoding='utf-8') as out:
+                json.dump(metadata, out, indent=2)
+                out.write('\n')
+            (recording / 'result.json').chmod(0o600)
+            print('录制编号：' + recording.name, flush=True)
+            if not input_recorded:
+                print('没有记录到可重放的操作。', flush=True)
+            elif metadata['route_may_be_incomplete']:
+                print('本次异常退出，操作记录的末尾可能不完整。', flush=True)
         if result['command_memory_limit_reported']:
             print('检测到图形命令内存达到上限。请将本次测试时间告诉 Codex。', flush=True)
         elif rc != 0 or result['counts']['host_crash_markers']:
@@ -192,10 +264,19 @@ def main():
                         help='enable aggregate command-segment diagnostics in an instrumented host')
     parser.add_argument('--cmdstat', action='store_true',
                         help='record command usage statistics; may affect performance')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--record', action='store_true', help='capture inputs and a private pre-run save snapshot')
+    mode.add_argument('--replay', metavar='RECORDING', help='replay a recording using a separate scratch save')
+    mode.add_argument('--replay-latest', action='store_true', help='replay the most recent completed recording')
+    parser.add_argument('--timeout', type=int, help='replay time limit in seconds (1 to 3600)')
     args = parser.parse_args()
     try:
         with args.config.open(encoding='utf-8') as stream:
-            return run(json.load(stream), hostseg_diag=args.hostseg_diag, cmdstat=args.cmdstat)
+            cfg = json.load(stream)
+        replay = replay_support.latest_recording(Path(cfg['state'])) if args.replay_latest else args.replay
+        return run(cfg, hostseg_diag=args.hostseg_diag, cmdstat=args.cmdstat,
+                   record=args.record, replay_name=replay,
+                   timeout_seconds=args.timeout if args.timeout is not None else (1200 if replay else None))
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print('无法启动测试：' + str(exc), file=sys.stderr)
         return 1

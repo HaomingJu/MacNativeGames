@@ -61,3 +61,33 @@ These tests cover the private namespace, isolated environment, network policy,
 synthetic crash and interrupted shutdown. They do not launch the real game or
 verify Mac window interactions, GPU correctness, actual game saves, or the
 system crash reporter. Manual testing is still needed before any release.
+
+## Recording and replay
+
+For one manual recording, start the diagnostic launcher with `--record`. Under
+the exclusive test lock it copies the current isolated save into a private
+recording directory before starting the game, then records player 1's physical
+buttons, sticks and touch input to that directory. The game continues to use
+the existing isolated save. The recording and snapshot are private and must
+never be committed or publicly shared. A host crash can leave the final input
+state incomplete; its result is marked accordingly.
+
+Use `--replay RECORDING` or `--replay-latest` to play a completed recording.
+The launcher compares the image's filesystem identity and timestamps, hashes
+the rewritten modules and shader map, then creates a new scratch save from the
+pre-recording snapshot for each run. It denies networking and records the
+outcome in the scratch report directory. These checks do not hash the full
+game image or validate every shader library file.
+The existing test save and recording are not changed. Replay defaults to a
+20-minute limit; `--timeout` accepts 1–3600 seconds. A timeout requests host
+shutdown and only forcibly stops it if that fails. The summary notes whether
+the host reported finishing all recorded input; this does not prove that the
+game reached the same scene, that saving works, or that the crash was fixed.
+
+Input replay is frame-based but gameplay can diverge with timing, randomness,
+state and other differences. The recorder does not capture controller gyro
+motion, system text-entry interactions or arbitrary external activity. If the
+game uses motion aiming, use stick aiming during the recording where possible.
+Compare the private logs and game state before treating a replay as reproducing
+the original failure. Replays remain experimental and are not a substitute for
+gameplay, save restoration, graphics and release testing.
