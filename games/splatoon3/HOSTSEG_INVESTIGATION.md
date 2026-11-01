@@ -41,6 +41,17 @@ each individual segment was occupied or when its recorded handle ceased to be
 needed. The allocator's minimum segment size and guest callback behavior need
 targeted measurements and tests before changing them.
 
+A later offline diagnostic copied the player's existing isolated test save to
+a fresh scratch namespace and started without any recorded input. The visible
+game returned to character creation, rather than the reported post-tutorial
+scene. The committed save and the remaining work copy matched before this
+test, and the original test save remained unchanged. This does not distinguish
+whether the game had not yet reached a checkpoint from a save-system defect;
+it means the available save alone cannot reproduce the later crash directly.
+An input replay was also attempted before the player requested save-based
+testing; it exited without completing the recorded steps or reproducing the
+crash, so it is not evidence that the issue is fixed.
+
 The existing source derives a segment's owner from a range of guest addresses.
 That range inference and the lifetime of each command buffer's current cursor
 need further investigation. In particular, consider these adversarial cases:
