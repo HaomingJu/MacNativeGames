@@ -84,6 +84,14 @@ shutdown and only forcibly stops it if that fails. The summary notes whether
 the host reported finishing all recorded input; this does not prove that the
 game reached the same scene, that saving works, or that the crash was fixed.
 
+For a direct test from the current isolated save, `--save-test` copies that
+save into a fresh scratch namespace under the same lock, starts without a
+recorded input route, and creates a private input-control file in the scratch
+directory for interactive diagnostics. The original save is not modified. Its
+default time limit is three minutes; `--timeout` accepts 1–3600 seconds. A
+successful launch or normal shutdown does not prove that the copied save
+contains a post-tutorial checkpoint.
+
 Input replay is frame-based but gameplay can diverge with timing, randomness,
 state and other differences. The recorder does not capture controller gyro
 motion, system text-entry interactions or arbitrary external activity. If the

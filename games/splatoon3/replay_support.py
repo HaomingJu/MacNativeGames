@@ -133,3 +133,12 @@ def copy_snapshot(snapshot, target):
     if any(target.iterdir()):
         raise ValueError('replay save must start empty')
     _copy_regular_tree(snapshot, target)
+
+
+def prepare_save_test(state):
+    """Create an empty private scratch namespace for a copy of the current save."""
+    _outside_git(state)
+    root = _safe_dir(state, 'replays')
+    scratch = Path(tempfile.mkdtemp(prefix='save-test-', dir=root))
+    scratch.chmod(0o700)
+    return scratch

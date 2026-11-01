@@ -116,6 +116,22 @@ echo '[dm] DM_KEYS: the 1 frame steps were played, the last let go at frame 2'
         finally:
             os.close(fd)
 
+    def test_current_save_test_uses_separate_copy_and_control_file(self):
+        self.host_script('''
+[ "$(cat "$DM_SAVE/progress")" = before ] || exit 11
+[ -f "$DM_CTL" ] || exit 12
+printf changed > "$DM_SAVE/progress"
+''')
+        self.assertEqual(launcher.run(self.cfg, save_test=True, timeout_seconds=10), 0)
+        self.assertEqual((self.state / 'save' / 'progress').read_text(), 'before')
+        scratch = next((self.state / 'replays').iterdir())
+        self.assertTrue(scratch.name.startswith('save-test-'))
+        self.assertEqual((scratch / 'save' / 'progress').read_text(), 'changed')
+        report = next((scratch / 'reports').iterdir())
+        result = json.loads((report / 'summary.json').read_text())
+        self.assertEqual(result['mode'], 'save_test')
+        self.assertFalse(result['timed_out'])
+
 
 if __name__ == '__main__':
     unittest.main()
