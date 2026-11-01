@@ -41,6 +41,18 @@ each individual segment was occupied or when its recorded handle ceased to be
 needed. The allocator's minimum segment size and guest callback behavior need
 targeted measurements and tests before changing them.
 
+The player later reported another crash during the rotating scene presentation
+after the tutorial. In that offline run, the last sample at the cap reported
+4,096 known-origin busy segments and 583 cumulative reclamations. The sampled
+pool rose from 831 to 4,096 busy segments over 503 reported frame numbers.
+The preceding 300-frame statistics window reported no fallback allocations per
+frame; later windows reported roughly 6 and 5 per frame. At exhaustion multiple
+threads emitted overlapping diagnostics and flushed statistics, including
+several entries bearing the same frame number. These reports are not an atomic
+per-frame timeline and cannot be combined to infer exact allocation rates or
+the lifetime of individual command handles. The player's description identifies
+the scene, but the report alone does not identify the cause of the growth.
+
 A later offline diagnostic copied the player's existing isolated test save to
 a fresh scratch namespace and started without any recorded input. The visible
 game returned to character creation, rather than the reported post-tutorial
