@@ -313,6 +313,15 @@ white. The next recorded frame used Load/Store for the full-resolution target
 in several earlier passes, but those records alone cannot identify the first
 writer or rule out unobserved aliases. This points investigation toward earlier
 full-resolution writes and cross-frame contents; it does not prove causation.
+Separate resource-lifetime tests found that a pool invalidation could leave a
+fitted texture view cached, and a handle-pool snapshot built during the gap
+between pool removal and descriptor invalidation could retain an old resource
+ID. The implementation now drops all cached views and advances the registry
+generation when an invalidation changes a descriptor; synthetic tests cover
+snapshot invalidation, re-registration, late replay and deferred GPU holding.
+The tests include deliberately premature pool invalidation as host stress, not
+as a claim about valid guest behavior. A rebuilt private host still showed the
+black-and-white Crater scene; this fix is not established as its cause.
 Two tutorial frames were captured with per-draw diagnostics: no occurrence of
 the vertex shader with unresolved stores was observed among 1,315 draw records
 or their recorded bindings. This limited sample does not cover other frames,
