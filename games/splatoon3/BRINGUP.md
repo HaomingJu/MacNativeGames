@@ -305,6 +305,14 @@ frame. A later screenshot in the same session still showed black-and-white
 corruption. The screenshot was not synchronized to the captured frame, but
 the result shows why the earlier transition NaNs alone cannot establish the
 cause of the persistent visual defect.
+In another stable-scene diagnostic, the full-resolution floating-point target
+already contained NaNs in about 84% of pixels before the downstream draw;
+the sampled half-resolution input contained none, and the NaN count was
+unchanged after that draw. A later screenshot in the session was black and
+white. The next recorded frame used Load/Store for the full-resolution target
+in several earlier passes, but those records alone cannot identify the first
+writer or rule out unobserved aliases. This points investigation toward earlier
+full-resolution writes and cross-frame contents; it does not prove causation.
 Two tutorial frames were captured with per-draw diagnostics: no occurrence of
 the vertex shader with unresolved stores was observed among 1,315 draw records
 or their recorded bindings. This limited sample does not cover other frames,
