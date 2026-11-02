@@ -380,6 +380,20 @@ indexed accesses. A synthetic Metal test showed that this host can read the
 underlying buffer beyond the nominal bound range, but the executed indices
 and the original platform's out-of-range behavior remain unverified. Neither
 the static accesses nor this single observed pass establish the root cause.
+A later comparison used the same rebuilt diagnostic host, configuration and
+shader library for three tutorial frames and three black-and-white Crater
+frames, each from a separate copied save. The tutorial frames recorded 43
+passes each; the Crater frames recorded 53. The tutorial had one observed
+960x540 RGBA16Float color pass per frame; the Crater had four, including one
+with 21 recorded draws. The final Crater color-processing pass also sampled a
+small 3D texture absent from the tutorial samples. Both scenes shared the
+main full-resolution and multilevel post-processing chain, and the fragment
+shader associated with an earlier transition NaN was also recorded in the
+normally colored tutorial. These counts are host log observations; camera,
+game state and screenshots were not synchronized to the sampled frames. The
+new stages are differences to investigate, not demonstrated causes: in an
+earlier diagnostic the Crater's 21-draw half-resolution output was finite,
+and its full-resolution target had NaNs before the final processing pass.
 A separate synthetic Metal test on the development Mac examined the observed
 source-alpha blend configuration without game inputs. A fragment with infinite
 RGB and zero alpha produced RGB NaNs in both RGBA16Float and RG11B10Float
