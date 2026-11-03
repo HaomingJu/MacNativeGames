@@ -600,20 +600,34 @@ so the reference `ios_metal.py` note that fast math lets the iPhone GPU backend
 treat the guard as always-false does not apply here; the guard is not the
 leak. Second, `precise::clamp(NaN, 0, 1)` and `fast::clamp(NaN, 0, 1)` both
 return 0 on this GPU, so the tone-mapper's `precise::clamp` calls do clamp away
-a NaN operand; the leak is not through them. Third and decisive: the
-tone-mapper's `_88 = _40 * _46` where `_40 = in.m_27.w` and `_46 = 1.0/_40` is
-the redundant expression `w * (1.0/w)`. The default fast compiler does NOT fold
-this (the AIR keeps `fdiv` then `fmul`), so for `w = 0` it computes
-`0 * inf = NaN` and for `w = inf` it computes `inf * 0 = NaN`. The result feeds
-`_122 = fma(_88, ...)`, `_126 = 1.0/_122`, and the `_238`/`_240`/`_256`/… fma
-chain, which reaches the RG11B10Float output without passing through any
-`isnan` guard or `precise::clamp`. This is the first NaN route.
+a NaN operand; the leak is not through them. Third: the tone-mapper's `_88 = _40 * _46` where `_40 = in.m_27.w` and
+`_46 = 1.0/_40` is the redundant expression `w * (1.0/w)`. The default fast
+compiler does NOT fold this (the AIR keeps `fdiv` then `fmul`), so for `w = 0`
+it computes `0 * inf = NaN` and for `w = inf` it computes `inf * 0 = NaN`.
+Tracing the full data flow shows that `_88`'s NaN does NOT reach the output
+directly: every path from `_88` converges on `_232 = precise::clamp(_230, 0, 1)`,
+which turns the NaN into 0 (the second probe). The genuine leak is the next
+step: `_236 = log2(_232) = log2(0) = -inf`, then `_316 = _236 * _m0[9].w`
+(`-inf * gamma`), then `_334 = exp2(_316)`, which is 0 for `gamma > 0`, `+inf`
+for `gamma < 0`, and NaN for `gamma == 0`. `_348 = _188 + _346` carries `_334`
+(the other addend `_188 = precise::clamp(_186, 0, 1)` is 0), and the leak
+fires at `_362 = fma(_352, _348, -_352)` where `_352 = precise::clamp(_350, 0,
+1)` is also 0: `fma(0, ±inf, 0) = 0*inf = NaN`, verified byte-identically on
+this GPU for both `+inf` and `-inf` in fast and relaxed alike. So the first
+NaN is produced at `_362` (and its `_372`/`_376`/`_388`/`_398` descendants)
+whenever `_232` is 0 and `_m0[9].w <= 0`. This is the corrected first-NaN
+route: `clamp` removes the NaN but not the `log2(0)` infinity it leaves behind.
 The same `w * (1/w)` pattern survives in the relaxed library, so relaxed math
 cannot remove it, matching the null A/B. Ryujinx's
 `EliminateMultiplyByFragmentCoordW` fold only applies to `gl_FragCoord.w *
 (1/gl_FragCoord.w)`; the tone-mapper's operand is `IoVariable.UserDefined`
 (locn0), not `FragmentCoord`, so the fold does not fire and the redundancy is
 left in place.
+A synthetic interpolation probe (real vertex → fragment `user(locn0)` with
+`Perspective` imap, `m_25 = gl_Position`) confirmed that Metal interpolates
+`in.m_27.w` strictly positive and smooth for a well-formed triangle, so
+`w * (1/w) = 1` with no NaN there; the NaN requires a degenerate vertex `w`
+(e.g. `gl_Position.w` crossing zero or negative).
 The translated interpolation qualifiers are correct, not a bug: the vertex
 stage (`vs_shader.bin#1839`) outputs `m_25 = gl_Position` (clip coordinates) as
 `user(locn0)`, and the fragment stage's SPH imap for locn0 is
