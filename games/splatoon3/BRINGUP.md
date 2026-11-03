@@ -553,6 +553,16 @@ shader; it shows the sampled guard mechanism does not explain the observed NaNs.
 The blend route that produced RGB NaNs from infinite RGB and zero source alpha
 (BRINGUP synthetic evidence above) is independent of math mode and remains a
 live candidate for the first invalid value.
+A disassembly comparison then closed one remaining ambiguity: the tone-mapper's
+`_436` coordinate guard (`select(_436, float2(0), isnan(_436))` before the
+`gather`) lowers to the same integer form (`bitcast`, `and`, `icmp ugt`,
+`select`) in both the original fast library and the relaxed overlay, so the
+guard is preserved either way. The reference chain's `ios_metal.py` does add
+`-fmetal-math-mode=relaxed`, but its rationale there is to keep the `precise::`
+functions from dropping NaN handling on the iPhone GPU backend; the Splatoon 3
+tone-mapper does not wrap its unguarded reciprocal / rsqrt / log2 in `precise::`,
+so relaxed mode cannot reach those operations. The relaxed overlay is therefore
+not expected to change the corrupted output, matching the observed null A/B.
 A synthetic Metal probe replicated the localized tone-mapper's NaN-candidate
 chain under both the default and `-fmetal-math-mode=relaxed` compile
 conventions. The normalizing chain `z * rsqrt(x*x + y*y + z*z)` produced NaN
