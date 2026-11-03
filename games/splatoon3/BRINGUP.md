@@ -531,6 +531,28 @@ the temporary fullscreen vertex shader; both final presentation captures were
 black. The first instance batch matched, but timing and other draws could still
 vary. This establishes that the observed coverage difference persists with the
 full library, not that the original geometry or vertex translation is wrong.
+A private investigation tested whether Metal fast math folds the translator's
+`isnan()` texture-coordinate guards, which would explain the black-and-white
+Crater if a computed UV became NaN and the guard that substitutes zero were
+folded away. All 28,010 base shaders were recompiled with
+`-fmetal-math-mode=relaxed` into a separate same-chain library; the recompiled
+libraries differ from the originals, and both load under the existing host.
+This negative result rejected the hypothesis. In the fragment shaders that
+earlier diagnostics associate with the transition NaNs, the guard already
+survives in the original library: `isnan()` lowers to integer comparison
+(bitcast, absolute value, unsigned compare against the exponent mask) rather
+than a floating-point compare, so fast-math flags cannot fold it, and the
+function attribute records `no-nans-fp-math=false`. Relaxed mode only replaces
+the `nnan`/`ninf` flags on floating-point arithmetic; it does not alter these
+guards because the guards are not folded. A full-library relaxed-versus-original
+A/B at the Crater was inconclusive for a separate reason: the automated menu
+driver landed on an intermediate scene (saturation about 13) rather than the
+severely corrupted one, and screenshot saturation is too lossy a proxy for the
+underlying NaN count. This does not rule out relaxed mode changing some other
+shader; it shows the sampled guard mechanism does not explain the observed NaNs.
+The blend route that produced RGB NaNs from infinite RGB and zero source alpha
+(BRINGUP synthetic evidence above) is independent of math mode and remains a
+live candidate for the first invalid value.
 
 ## Next work
 
