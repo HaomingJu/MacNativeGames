@@ -553,6 +553,17 @@ shader; it shows the sampled guard mechanism does not explain the observed NaNs.
 The blend route that produced RGB NaNs from infinite RGB and zero source alpha
 (BRINGUP synthetic evidence above) is independent of math mode and remains a
 live candidate for the first invalid value.
+A synthetic Metal probe replicated the localized tone-mapper's NaN-candidate
+chain under both the default and `-fmetal-math-mode=relaxed` compile
+conventions. The normalizing chain `z * rsqrt(x*x + y*y + z*z)` produced NaN
+for a zero vector in both modes, byte-identically; the unguarded reciprocal
+`1.0/x`, `log2(0)`, and `exp2(log2(x)*y)` for x=0 behaved identically too.
+This confirms the relaxed flag cannot remove the first NaN: it preserves
+`0 * rsqrt(0) = 0 * inf = NaN` and `1/0 = inf` regardless of math mode, and the
+tone-mapper's `_338` (a sum of three squares, non-negative) reaches zero
+exactly when its three normalized-vector components are all zero. Together
+with the earlier finding that the `isnan()` guards already survive fast math,
+this closes the relaxed-math hypothesis as the fix for the Crater corruption.
 A private pass-log localization then identified the two full-screen draws that
 BRINGUP's ordered probe observed changing about 293,000 and 148,000 finite
 pixels to NaN. In the corrupted run `pw890rey` the pair
