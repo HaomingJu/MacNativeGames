@@ -553,6 +553,25 @@ shader; it shows the sampled guard mechanism does not explain the observed NaNs.
 The blend route that produced RGB NaNs from infinite RGB and zero source alpha
 (BRINGUP synthetic evidence above) is independent of math mode and remains a
 live candidate for the first invalid value.
+A private pass-log localization then identified the two full-screen draws that
+BRINGUP's ordered probe observed changing about 293,000 and 148,000 finite
+pixels to NaN. In the corrupted run `pw890rey` the pair
+(vs `b6907cdf19f3d9ef`, fs `c988bdb4de13c1ad`) draws twice per frame into the
+1920x1080 RG11B10Float target (format 92) with blending enabled, and appears
+nine times; the same fragment key appears zero times in the normal-looking run
+`zfdk7pbg`. The fragment shader is the scene tone mapper: it samples the scene
+with an `isnan`-guarded gather, then applies unguarded reciprocals
+(`1.0 / _238`, `1.0 / _240`, `1.0 / _200`, `1.0 / _122`) and a
+`log2`/`exp2`/`rsqrt` tone curve before writing `float4(rgb, 1.0)`. The input
+path carries an unguarded `1.0 / in.w` perspective divide. The blend state is
+`blend=0xff` on a floating-point target, so an infinite or NaN intermediate
+reaches the blend unit; this is the synthetically demonstrated inf-and-zero-
+alpha route to RGB NaN. These are static observations of the recorded draw
+state: they do not capture the shader's inputs, prove a divide-by-zero fired,
+or establish the first NaN origin, and the localization depends on a pass log
+whose extra recording perturbs timing. The same blend-state implementation is
+present in the reference `dm/gfx/nvn/nvn_mtl.m`, so this is not a port-side
+blend divergence.
 
 ## Next work
 
