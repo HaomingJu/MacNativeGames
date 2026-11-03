@@ -637,16 +637,30 @@ stage (`vs_shader.bin#1839`) outputs `m_25 = gl_Position` (clip coordinates) as
 `in.m_27.w` is the perspective-correct interpolated clip w and
 `1.0/in.m_27.w` is the shader's own perspective divide; no `noperspective`
 qualifier was dropped.
-The remaining open question is whether `in.m_27.w` actually reaches 0 (or a
-sign flip) on any pixel of this 192-vertex, indexed, triangle-list tone-map
-draw, which depends on the `vp_c3` row-3 matrix values (offset 48 of the bound
-256-byte uniform block) and the vertex stream, neither of which the sanitized
-pass log records. The corrupt run shows this fragment shader nine times and the
-normal run zero times, so the degeneracy is scene-dependent. The uniform block
-and vertex stream can be captured with `DM_NVN_CBDUMP` +
-`DM_NVN_CBDUMP_KEY=b6907cdf19f3d9ef_b` (already implemented in `nvn_mtl.m`), but
-the launcher's allowlist does not pass those variables and the handoff asks not
-to collect constant buffers, so this was not captured.
+Maxwell semantics check (NVIDIA PTX ISA §9.7.3, CUDA C Programming Guide
+§5.5.1.3/§5.5.3, envytools `gm107.c`, maxas Maxwell grammar) closes the
+translation-bug question: Maxwell's `FMUL(0, ±inf)` and `FFMA(0, ±inf, 0)` both
+produce NaN under IEEE 754, and `MUFU.LG2(0)` returns `-inf`, exactly as Metal.
+The only IEEE divergence is the `.sat` modifier, which on Maxwell flushes a NaN
+result to +0.0, but the tone-mapper's leak path has no `.sat` on the relevant
+`fma`/`log2`/`exp2` ops, so the translation reproduces the hardware faithfully.
+The NaN chain is therefore NOT a translator bug: it is the game shader's own
+degenerate-math behaviour (an unguarded `w * (1/w)` plus a `log2(clamp(...))`
+that turns a clamped NaN into `log2(0) = -inf` and then `fma(0, ±inf, 0) =
+NaN`), which would also produce NaN on the Switch. This contradicts the earlier
+notion that the port was the first place the NaN appeared; the port faithfully
+reproduces a NaN the game itself can generate, and the observed intermittent
+black-and-white corruption is the visual consequence of that NaN reaching an
+RG11B10Float target. The remaining open question is whether `in.m_27.w`
+actually reaches 0 (or a sign flip) on any pixel of this 192-vertex, indexed,
+triangle-list tone-map draw, which depends on the `vp_c3` row-3 matrix values
+(offset 48 of the bound 256-byte uniform block) and the vertex stream, neither
+of which the sanitized pass log records. The corrupt run shows this fragment
+shader nine times and the normal run zero times, so the degeneracy is
+scene-dependent. The uniform block and vertex stream can be captured with
+`DM_NVN_CBDUMP` + `DM_NVN_CBDUMP_KEY=b6907cdf19f3d9ef_b` (already implemented
+in `nvn_mtl.m`), but the launcher's allowlist does not pass those variables and
+the handoff asks not to collect constant buffers, so this was not captured.
 
 ## Next work
 
