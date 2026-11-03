@@ -593,6 +593,46 @@ or establish the first NaN origin, and the localization depends on a pass log
 whose extra recording perturbs timing. The same blend-state implementation is
 present in the reference `dm/gfx/nvn/nvn_mtl.m`, so this is not a port-side
 blend divergence.
+Three runtime synthetic probes then established the mechanism and closed two
+further hypotheses. First, on this Mac the `isnan` guard (`select(v, 0,
+isnan(v))`) replaces NaN with 0 in both the default and relaxed compilations,
+so the reference `ios_metal.py` note that fast math lets the iPhone GPU backend
+treat the guard as always-false does not apply here; the guard is not the
+leak. Second, `precise::clamp(NaN, 0, 1)` and `fast::clamp(NaN, 0, 1)` both
+return 0 on this GPU, so the tone-mapper's `precise::clamp` calls do clamp away
+a NaN operand; the leak is not through them. Third and decisive: the
+tone-mapper's `_88 = _40 * _46` where `_40 = in.m_27.w` and `_46 = 1.0/_40` is
+the redundant expression `w * (1.0/w)`. The default fast compiler does NOT fold
+this (the AIR keeps `fdiv` then `fmul`), so for `w = 0` it computes
+`0 * inf = NaN` and for `w = inf` it computes `inf * 0 = NaN`. The result feeds
+`_122 = fma(_88, ...)`, `_126 = 1.0/_122`, and the `_238`/`_240`/`_256`/… fma
+chain, which reaches the RG11B10Float output without passing through any
+`isnan` guard or `precise::clamp`. This is the first NaN route.
+The same `w * (1/w)` pattern survives in the relaxed library, so relaxed math
+cannot remove it, matching the null A/B. Ryujinx's
+`EliminateMultiplyByFragmentCoordW` fold only applies to `gl_FragCoord.w *
+(1/gl_FragCoord.w)`; the tone-mapper's operand is `IoVariable.UserDefined`
+(locn0), not `FragmentCoord`, so the fold does not fire and the redundancy is
+left in place.
+The translated interpolation qualifiers are correct, not a bug: the vertex
+stage (`vs_shader.bin#1839`) outputs `m_25 = gl_Position` (clip coordinates) as
+`user(locn0)`, and the fragment stage's SPH imap for locn0 is
+`x=Perspective y=Perspective z=Unused w=Perspective` (the fragment header word
+`0x8a` in `ps_shader.bin#7856`), which SPIRV-Cross emits as Metal
+`center_perspective` (`air.center` + `air.perspective` in the disassembly). So
+`in.m_27.w` is the perspective-correct interpolated clip w and
+`1.0/in.m_27.w` is the shader's own perspective divide; no `noperspective`
+qualifier was dropped.
+The remaining open question is whether `in.m_27.w` actually reaches 0 (or a
+sign flip) on any pixel of this 192-vertex, indexed, triangle-list tone-map
+draw, which depends on the `vp_c3` row-3 matrix values (offset 48 of the bound
+256-byte uniform block) and the vertex stream, neither of which the sanitized
+pass log records. The corrupt run shows this fragment shader nine times and the
+normal run zero times, so the degeneracy is scene-dependent. The uniform block
+and vertex stream can be captured with `DM_NVN_CBDUMP` +
+`DM_NVN_CBDUMP_KEY=b6907cdf19f3d9ef_b` (already implemented in `nvn_mtl.m`), but
+the launcher's allowlist does not pass those variables and the handoff asks not
+to collect constant buffers, so this was not captured.
 
 ## Next work
 
