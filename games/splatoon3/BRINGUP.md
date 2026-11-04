@@ -662,6 +662,49 @@ scene-dependent. The uniform block and vertex stream can be captured with
 in `nvn_mtl.m`), but the launcher's allowlist does not pass those variables and
 the handoff asks not to collect constant buffers, so this was not captured.
 
+### A real translator bug: the FMZ modifier is dropped
+
+A raw-SASS scan of both shader archives (every record, exact opcode masks from
+Ryujinx's `InstTable.cs`) found the Maxwell `FMZ` (force-multiply-zero) modifier
+is present but tiny: 17 `FFMA.FMZ` instructions in the whole game, all in the
+Hoian scene shaders (`Hoian_Proc.sharcb` pixel #7799/7800/7804/7805,
+`Hoian_UBER` vertex #62/669/670 and #2251–2260), none in the tone-mapper
+`c988bdb4de13c1ad`. Every one carries `SAT=1` and `negC=1` with `rc=R127`
+(`ffma rd=R…, ra=R…, rb=R…, rc=R127, sat, negC`). The modifier's semantics are
+"when either multiply operand is zero, drop the product and return `op_c`"
+(`anything * 0 is zero, even NaN and infinity`), which makes
+`FFMA.FMZ(0, ±inf, c) = c` instead of IEEE `fma(0, ±inf, c) = NaN`.
+
+The translator (`vendor/ryujinx`, Ryujinx 1.3.2, and the reference's
+`dm/third_party/ryujinx`, identical) decodes the field
+(`enum Fmz { Ftz = 1, Fmz = 2 }` in `InstDecoders.cs`, bit 44 for FMUL / 53 for
+FFMA) but `EmitFmul`/`EmitFfma` in `InstEmitFloatArithmetic.cs` never read it:
+they call `FPSaturate(FPMultiply/FusedMultiplyAdd(...), sat)` with the `sat`
+flag only. The FMZ guard is silently dropped. yuzu has fixed this for years
+(`shader_recompiler/frontend/maxwell/translate/impl/floating_point_fused_multiply_add.cpp`):
+```
+if (fmz_mode == FmzMode::FMZ && !sat) {
+    // Do not implement FMZ if SAT is enabled, as it does the logic for us.
+    // On D3D9 mode, anything * 0 is zero, even NAN and infinity
+    ... value = Select(any_zero, op_c, value);
+}
+```
+and MonZaMac PR #12 attributes saturated/black pixels spreading through blur
+and bloom passes to exactly this omission. PTX ISA 8.5/9.4 confirms the
+interaction: `.sat` "clamps the result to [0.0, 1.0]; NaN results are flushed
+to +0.0f", so a `FMZ`+`SAT` FFMA whose product is NaN is still flushed to 0 by
+the saturation — which is why yuzu skips the FMZ select when `sat` is set. All
+17 Splatoon 3 FMZ instructions have `SAT=1`, so whether this FMZ omission
+changes any pixel depends on the `op_c = R127` addend: the FMZ rule makes
+`0*±inf` return `op_c`, whereas the dropped-FMZ IEEE fma returns NaN, and only
+the `.sat` (if present) then rescues it to 0. The value of `R127` and whether
+`op_a`/`op_b` ever reach zero together with an infinity at these 17 sites is
+not yet established, so this is a *confirmed translator defect* whose
+*visual impact on Crater is still unproven*. The tone-mapper's own leak chain
+uses `FTZ` (not `FMZ`) throughout, which the translator also ignores, but FTZ
+only flushes denormals and does not touch NaN, so that path is unaffected by
+the FMZ question.
+
 ## Next work
 
 1. Select and document an independently packaged host and rewriter; compare the
