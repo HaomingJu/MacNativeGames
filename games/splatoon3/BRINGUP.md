@@ -701,6 +701,28 @@ errors (two missing `cryptography` imports and one synthetic rewriter subprocess
 failure). No Python implementation was changed; this is incomplete suite evidence,
 not a claim that those errors are caused or repaired by the new Metal test.
 
+### Emulator-informed finite HDR regression
+
+Public Ryujinx and Eden Vulkan implementations keep separate RGB/alpha factors
+and equations and map R11G11B10 to native unsigned packed float, not UNORM:
+[Ryujinx blend mapping](https://git.ryujinx.app/ryubing/ryujinx/src/branch/master/src/Ryujinx.Graphics.Vulkan/PipelineBase.cs),
+[Eden blend mapping](https://git.eden-emu.dev/eden-emu/eden/src/branch/master/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp),
+and [Eden format mapping](https://git.eden-emu.dev/eden-emu/eden/src/branch/master/src/video_core/renderer_vulkan/maxwell_to_vk.cpp).
+These mutable source references motivated finite-value tests, not a copied
+NaN workaround or proof of Maxwell special-value behavior.
+
+`runtime/gfx/tests/t_hdr_color_synthetic.m` compares production `pso_desc`
+state with independently authored Metal reference descriptors. Handwritten
+synthetic shaders render HDR `(2,4,8)` into RG11B10Float and RGBA16Float;
+tests cover source-alpha blending, destination-alpha blending, red-only masks,
+independent stored alpha, clears and subsequent native texture sampling.
+The initial local run passed 313 checks across 22 production/reference draws
+and clear cases. No tested format/factor conversion mismatch was found.
+GPU execution uses classic Metal; `pso_col4` descriptor fields are checked,
+but Metal 4 GPU execution, pipeline-cache transitions, MRT, mip conversion and
+exceptional values are not tested here. Neither implementation changes nor a
+Crater visual repair follow from these passing finite-data tests.
+
 ## Next work
 
 1. Select and document an independently packaged host and rewriter; compare the

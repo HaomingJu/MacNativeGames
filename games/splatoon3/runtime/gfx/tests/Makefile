@@ -5,7 +5,7 @@ GFX = $(filter-out ../nvn/hle_nvn.c ../nvn/nvn_mtl.m,$(sort $(wildcard ../nvn/*.
 FW = -framework Metal -framework MetalFX -framework Foundation -framework QuartzCore -framework ImageIO -framework CoreGraphics -framework UniformTypeIdentifiers
 
 .PHONY: check
-check: build/t_tex_cube_array build/t_render_cond build/t_store_action build/t_texture_lifecycle build/t_perspective_clip_synthetic
+check: build/t_tex_cube_array build/t_render_cond build/t_store_action build/t_texture_lifecycle build/t_perspective_clip_synthetic build/t_hdr_color_synthetic
 	MTL_DEBUG_LAYER=1 ./build/t_tex_cube_array
 	./build/t_render_cond
 	MTL_DEBUG_LAYER=1 ./build/t_store_action
@@ -13,6 +13,7 @@ check: build/t_tex_cube_array build/t_render_cond build/t_store_action build/t_t
 	    MTL_DEBUG_LAYER=1 ./build/t_texture_lifecycle $$mode || exit $$?; \
 	done
 	MTL_DEBUG_LAYER=1 ./build/t_perspective_clip_synthetic
+	MTL_DEBUG_LAYER=1 ./build/t_hdr_color_synthetic
 
 # Standalone synthetic Metal test: no production renderer or game-profile dependency.
 build/t_perspective_clip_synthetic: t_perspective_clip_synthetic.m
@@ -43,3 +44,7 @@ build/t_store_action_asan: t_store_action.m t_host_stubs.c ../nvn/nvn_mtl.m ../n
 build/t_texture_lifecycle: t_texture_lifecycle.m t_host_stubs.c ../nvn/nvn_mtl.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c $(GFX) $(wildcard ../nvn/*.h ../nvn/*.inc ../nvn/include/*.h ../tex/*.h) $(GAME_H)
 	@mkdir -p build
 	clang $(CFLAGS) -fobjc-arc -o $@ t_texture_lifecycle.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(GFX) $(FW)
+
+build/t_hdr_color_synthetic: t_hdr_color_synthetic.m t_host_stubs.c ../nvn/nvn_mtl.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c $(GFX) $(wildcard ../nvn/*.h ../nvn/*.inc ../nvn/include/*.h ../tex/*.h) $(GAME_H)
+	@mkdir -p build
+	clang $(CFLAGS) -fobjc-arc -o $@ t_hdr_color_synthetic.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(GFX) $(FW)
