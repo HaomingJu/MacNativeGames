@@ -568,12 +568,13 @@ chain under both the default and `-fmetal-math-mode=relaxed` compile
 conventions. The normalizing chain `z * rsqrt(x*x + y*y + z*z)` produced NaN
 for a zero vector in both modes, byte-identically; the unguarded reciprocal
 `1.0/x`, `log2(0)`, and `exp2(log2(x)*y)` for x=0 behaved identically too.
-This confirms the relaxed flag cannot remove the first NaN: it preserves
+For these synthetic inputs, the relaxed flag did not remove the NaN: it preserved
 `0 * rsqrt(0) = 0 * inf = NaN` and `1/0 = inf` regardless of math mode, and the
 tone-mapper's `_338` (a sum of three squares, non-negative) reaches zero
 exactly when its three normalized-vector components are all zero. Together
 with the earlier finding that the `isnan()` guards already survive fast math,
-this closes the relaxed-math hypothesis as the fix for the Crater corruption.
+this provides evidence against relaxed math as a repair for the tested path,
+not a localization of the game's first NaN or exclusion of all math-mode effects.
 A private pass-log localization then identified the two full-screen draws that
 BRINGUP's ordered probe observed changing about 293,000 and 148,000 finite
 pixels to NaN. In the corrupted run `pw890rey` the pair
@@ -584,113 +585,121 @@ nine times; the same fragment key appears zero times in the normal-looking run
 with an `isnan`-guarded gather, then applies unguarded reciprocals
 (`1.0 / _238`, `1.0 / _240`, `1.0 / _200`, `1.0 / _122`) and a
 `log2`/`exp2`/`rsqrt` tone curve before writing `float4(rgb, 1.0)`. The input
-path carries an unguarded `1.0 / in.w` perspective divide. The blend state is
-`blend=0xff` on a floating-point target, so an infinite or NaN intermediate
-reaches the blend unit; this is the synthetically demonstrated inf-and-zero-
-alpha route to RGB NaN. These are static observations of the recorded draw
-state: they do not capture the shader's inputs, prove a divide-by-zero fired,
-or establish the first NaN origin, and the localization depends on a pass log
-whose extra recording perturbs timing. The same blend-state implementation is
-present in the reference `dm/gfx/nvn/nvn_mtl.m`, so this is not a port-side
-blend divergence.
-Three runtime synthetic probes then established the mechanism and closed two
-further hypotheses. First, on this Mac the `isnan` guard (`select(v, 0,
-isnan(v))`) replaces NaN with 0 in both the default and relaxed compilations,
-so the reference `ios_metal.py` note that fast math lets the iPhone GPU backend
-treat the guard as always-false does not apply here; the guard is not the
-leak. Second, `precise::clamp(NaN, 0, 1)` and `fast::clamp(NaN, 0, 1)` both
-return 0 on this GPU, so the tone-mapper's `precise::clamp` calls do clamp away
-a NaN operand; the leak is not through them. Third: the tone-mapper's `_88 = _40 * _46` where `_40 = in.m_27.w` and
-`_46 = 1.0/_40` is the redundant expression `w * (1.0/w)`. The default fast
-compiler does NOT fold this (the AIR keeps `fdiv` then `fmul`), so for `w = 0`
-it computes `0 * inf = NaN` and for `w = inf` it computes `inf * 0 = NaN`.
-Tracing the full data flow shows that `_88`'s NaN does NOT reach the output
-directly: every path from `_88` converges on `_232 = precise::clamp(_230, 0, 1)`,
-which turns the NaN into 0 (the second probe). The genuine leak is the next
-step: `_236 = log2(_232) = log2(0) = -inf`, then `_316 = _236 * _m0[9].w`
-(`-inf * gamma`), then `_334 = exp2(_316)`, which is 0 for `gamma > 0`, `+inf`
-for `gamma < 0`, and NaN for `gamma == 0`. `_348 = _188 + _346` carries `_334`
-(the other addend `_188 = precise::clamp(_186, 0, 1)` is 0), and the leak
-fires at `_362 = fma(_352, _348, -_352)` where `_352 = precise::clamp(_350, 0,
-1)` is also 0: `fma(0, ±inf, 0) = 0*inf = NaN`, verified byte-identically on
-this GPU for both `+inf` and `-inf` in fast and relaxed alike. So the first
-NaN is produced at `_362` (and its `_372`/`_376`/`_388`/`_398` descendants)
-whenever `_232` is 0 and `_m0[9].w <= 0`. This is the corrected first-NaN
-route: `clamp` removes the NaN but not the `log2(0)` infinity it leaves behind.
-The same `w * (1/w)` pattern survives in the relaxed library, so relaxed math
-cannot remove it, matching the null A/B. Ryujinx's
-`EliminateMultiplyByFragmentCoordW` fold only applies to `gl_FragCoord.w *
-(1/gl_FragCoord.w)`; the tone-mapper's operand is `IoVariable.UserDefined`
-(locn0), not `FragmentCoord`, so the fold does not fire and the redundancy is
-left in place.
-A synthetic interpolation probe (real vertex → fragment `user(locn0)` with
-`Perspective` imap, `m_25 = gl_Position`) confirmed that Metal interpolates
-`in.m_27.w` strictly positive and smooth for a well-formed triangle, so
-`w * (1/w) = 1` with no NaN there; the NaN requires a degenerate vertex `w`
-(e.g. `gl_Position.w` crossing zero or negative).
-The translated interpolation qualifiers are correct, not a bug: the vertex
-stage (`vs_shader.bin#1839`) outputs `m_25 = gl_Position` (clip coordinates) as
-`user(locn0)`, and the fragment stage's SPH imap for locn0 is
-`x=Perspective y=Perspective z=Unused w=Perspective` (the fragment header word
-`0x8a` in `ps_shader.bin#7856`), which SPIRV-Cross emits as Metal
-`center_perspective` (`air.center` + `air.perspective` in the disassembly). So
-`in.m_27.w` is the perspective-correct interpolated clip w and
-`1.0/in.m_27.w` is the shader's own perspective divide; no `noperspective`
-qualifier was dropped.
-Maxwell semantics check (NVIDIA PTX ISA §9.7.3, CUDA C Programming Guide
-§5.5.1.3/§5.5.3, envytools `gm107.c`, maxas Maxwell grammar) closes the
-translation-bug question: Maxwell's `FMUL(0, ±inf)` and `FFMA(0, ±inf, 0)` both
-produce NaN under IEEE 754, and `MUFU.LG2(0)` returns `-inf`, exactly as Metal.
-The only IEEE divergence is the `.sat` modifier, which on Maxwell flushes a NaN
-result to +0.0, but the tone-mapper's leak path has no `.sat` on the relevant
-`fma`/`log2`/`exp2` ops, so the translation reproduces the hardware faithfully.
-The NaN chain is therefore NOT a translator bug: it is the game shader's own
-degenerate-math behaviour (an unguarded `w * (1/w)` plus a `log2(clamp(...))`
-that turns a clamped NaN into `log2(0) = -inf` and then `fma(0, ±inf, 0) =
-NaN`), which would also produce NaN on the Switch. This contradicts the earlier
-notion that the port was the first place the NaN appeared; the port faithfully
-reproduces a NaN the game itself can generate, and the observed intermittent
-black-and-white corruption is the visual consequence of that NaN reaching an
-RG11B10Float target. The remaining open question is whether `in.m_27.w`
-actually reaches 0 (or a sign flip) on any pixel of this 192-vertex, indexed,
-triangle-list tone-map draw, which depends on the `vp_c3` row-3 matrix values
-(offset 48 of the bound 256-byte uniform block) and the vertex stream, neither
-of which the sanitized pass log records. The corrupt run shows this fragment
-shader nine times and the normal run zero times, so the degeneracy is
-scene-dependent. The uniform block and vertex stream can be captured with
-`DM_NVN_CBDUMP` + `DM_NVN_CBDUMP_KEY=b6907cdf19f3d9ef_b` (already implemented
-in `nvn_mtl.m`), but the launcher's allowlist does not pass those variables and
-the handoff asks not to collect constant buffers, so this was not captured.
+path carries an unguarded `1.0 / in.w` perspective divide. The recorded blend
+state is `blend=0xff` on a floating-point target. Synthetic tests demonstrated
+an inf-and-zero-alpha route to RGB NaN for the tested blend configuration;
+they do not establish that those operands reached the game's blend unit.
+These are static observations of recorded draw state: they do not capture
+shader inputs, prove a divide-by-zero fired, or establish the first NaN origin.
+The localization depends on a pass log whose extra recording perturbs timing.
+The same blend-state implementation is present in the reference
+`dm/gfx/nvn/nvn_mtl.m`; that source comparison alone does not exclude a runtime
+binding, state or translation divergence.
 
-### A real translator defect that does NOT affect Splatoon 3 (FMZ, disproven here)
+**Historical synthetic measurements, not a game root-cause result:** on this
+Mac, `select(v, 0, isnan(v))` replaced NaN with 0 in both default and relaxed
+compilations, and `precise::clamp(NaN, 0, 1)` and `fast::clamp(NaN, 0, 1)`
+returned 0. Those results apply to the tested configurations, not every shader
+or backend. The historical AIR inspection retained `fdiv` then `fmul` for
+`_88 = _40 * _46`, with `_40 = in.m_27.w` and `_46 = 1.0/_40`, in both math
+modes. Synthetic `w * (1/w)` produced NaN for zero or infinite w. A finite,
+nonzero negative w does not itself make this expression NaN; finite arithmetic
+can still have range and rounding limits.
 
-The Maxwell `FMZ` (force-multiply-zero) modifier is real and the translator
-(`vendor/ryujinx`, Ryujinx 1.3.2, identical to the reference's
-`dm/third_party/ryujinx`) does drop it: `enum Fmz { Ftz = 1, Fmz = 2 }`
-(`InstDecoders.cs`, bit 44 for FMUL / 53 for FFMA) is decoded but
-`EmitFmul`/`EmitFfma` in `InstEmitFloatArithmetic.cs` never read it — they call
-`FPSaturate(FPMultiply/FusedMultiplyAdd(...), sat)` with the `sat` flag only.
-yuzu fixed this years ago
-(`shader_recompiler/frontend/maxwell/translate/impl/floating_point_fused_multiply_add.cpp`,
-`value = Select(any_zero, op_c, value)` when `FMZ && !sat`), and MonZaMac PR #12
-attributes saturated/black pixels spreading through blur/bloom passes to it.
+The historical data-flow hypothesis passes through
+`_232 = precise::clamp(_230, 0, 1)`, `_236 = log2(_232)`,
+`_316 = _236 * _m0[9].w`, and `_334 = exp2(_316)`. If `_232` is zero and
+gamma is finite, this chain conditionally yields zero for positive gamma,
+infinity for negative gamma, and NaN for zero gamma. If the subsequent addends
+and clamp results have the assumed values, `_362 = fma(_352, _348, -_352)`
+can then produce NaN. Historical synthetic probes measured
+`fma(0, +inf, 0)` and `fma(0, -inf, 0)` as NaN, byte-identically in fast and
+relaxed modes. This is a conditional arithmetic route, not evidence that
+`_362` was the game's first NaN producer: actual operands, other paths and
+earlier producers remain unestablished. The historical null math-mode A/B
+does not by itself close the translation or math-mode questions.
 
-**But it does not fire in Splatoon 3.** A first raw scan (linear, every 8-byte
-word) reported 17 `FFMA.FMZ` instructions in the Hoian scene shaders. Re-scanning
-with Ryujinx's actual decode semantics — (a) the scheduler word written every 32
-bytes (`address & 0x1f == 0` is skipped) and (b) control-flow reachability — the
-count collapses: 3 of the 17 were scheduler words (false positives at
-`#62@0xf80`, `#669@0xa80`, `#670@0xf80`), and the remaining **14 are all in the
-constant/data region after the last `Exit` of their shader**, so they are never
-decoded as instructions by the translator either. Their `FFMA.FMZ` bit patterns
-are constant-pool bytes that happen to match the opcode mask, not executable
-code (their source registers, e.g. `R171`/`R226` in `vs#2251`, are never written
-anywhere in the shader). So the FMZ omission is a genuine upstream/Ryujinx
-translator defect, but it is unreachable in this game and cannot explain the
-Crater corruption. It remains worth fixing upstream on principle, not as a
-Splatoon 3 fix. The tone-mapper's own leak chain uses `FTZ` (not `FMZ`), which
-the translator also ignores, but FTZ only flushes denormals and does not touch
-NaN.
+Ryujinx's `EliminateMultiplyByFragmentCoordW` in `Optimizer.cs:305-360`
+matches `(input * FragmentCoord.w) * (1 / FragmentCoord.w)` and replaces it
+with `input`; it is not a general `w * (1/w)` fold. The reported user-defined
+locn0 operand does not satisfy that specific pattern.
+
+**Historical interpolation measurement:** a synthetic vertex → fragment
+`user(locn0)` probe with perspective interpolation and `m_25 = gl_Position`
+reported positive, smooth fragment varying w for its tested triangle, with no
+NaN in `w * (1/w)`. It did not establish behavior for all clipped geometry.
+Negative or zero-crossing vertex clip w does not imply that a surviving
+fragment's varying w is zero: clipping, primitive survival and interpolation
+must be considered separately.
+Historical inspection reported vertex output `m_25 = gl_Position` at locn0
+(`vs_shader.bin#1839`) and fragment SPH imap
+`x=Perspective y=Perspective z=Unused w=Perspective` (header word `0x8a`,
+`ps_shader.bin#7856`), with Metal `center_perspective` and AIR
+`air.center`/`air.perspective`. Header qualifier support and emitted qualifiers
+do not prove complete Maxwell IPA, stage-interface or backend semantics.
+The prior mapping from `_4148` to an FMZ instruction was guessed and is
+withdrawn; it must not be used as evidence.
+
+Historical Maxwell/PTX references motivated comparison of zero-times-infinity,
+logarithm, saturation, FTZ and FMZ behavior. Agreement on selected arithmetic
+cases does not prove faithful translation of the full shader, exclude a
+translator bug, or establish that the Switch encounters the same inputs.
+Neither a game first-NaN producer nor Switch runtime triggering is established.
+The historical 192-vertex indexed triangle-list draw and nine-versus-zero
+fragment-key occurrences are recorded state/counts, not proof of scene-dependent
+degeneracy. No further private inputs were collected for this hypothesis.
+Raw uniform bytes read from `u->addr` would not necessarily represent the GPU
+binding: `nvn_mtl.m:7098-7111` can select deferred-update shadow GPU storage
+before the raw CPU-address dump. That dump is not ground truth for executed
+operands. The prior safety stop remains binding: do not collect constant
+buffers or vertex streams, enable raw dumping, launch a capture, or bypass it.
+
+### FMZ emitter omission: source-supported, game relevance unresolved
+
+The translator decodes `enum Fmz { Ftz = 1, Fmz = 2 }` in `InstDecoders.cs`
+(bit 44 for FMUL / 53 for FFMA), but `EmitFmul`/`EmitFfma` in
+`InstEmitFloatArithmetic.cs` do not read that modifier; they call
+`FPSaturate(FPMultiply/FusedMultiplyAdd(...), sat)` with the saturation flag.
+This source-supported omission warrants synthetic regression testing; it is
+not yet a verified Splatoon 3 fix or an excluded cause.
+
+**Historical, unverified candidate-word census:** a linear 8-byte scan reported
+17 `FFMA.FMZ` matches. Excluding three reported scheduler-word matches
+(`#62@0xf80`, `#669@0xa80`, `#670@0xf80`) left 14 candidate words. These counts
+are not counts of decoded, reachable or executed instructions. The earlier
+claims that all remaining matches were data and FMZ could not affect this game
+are withdrawn. Location after the last linearly observed `Exit` and apparently
+undefined source registers (e.g. `R171`/`R226` in `vs#2251`) do not prove data
+or unreachability. No complete control-flow graph was established.
+`Decoder.cs` handles predicated/conditional Exit, direct branches, calls,
+push/merge control flow and BRX target discovery; a linear Exit cutoff is not
+equivalent to that decoder. Historical FTZ/FMZ classifications likewise do
+not establish the modifiers on executed paths. FTZ concerns denormals rather
+than being a general NaN repair.
+
+**Next permitted experiment:** use only synthetic, non-sensitive triangles
+with independently controlled clip position and user varying w. Compare
+positive, finite negative and zero-crossing vertex clip w; record surviving
+fragment counts and aggregate varying-w/NaN results with perspective and
+nonperspective interpolation. Keep compiler configuration fixed and account
+for clipping and absent fragments. This tests Metal interpolation conditions,
+not game operands, full Maxwell IPA equivalence, or the Crater root cause.
+
+The standalone `runtime/gfx/tests/t_perspective_clip_synthetic.m` now covers
+three finite-coordinate fixtures with explicit perspective interpolation,
+nonblended RGBA32Float output, coverage markers and checked GPU readback.
+The initial local Metal-validation run passed 64 checks: positive unequal-w
+vertices covered 4,608 pixels; mixed-sign vertices covered 10,070 pixels with
+positive finite varying w and no zero-w samples. Both satisfied
+`varying.w * fragment_position.w ≈ 1` (tolerance `2e-4`). All-behind vertices
+covered no pixels; cleared zeros were not treated as fragment values.
+This is a synthetic counterexample to the claimed sign-crossing implication,
+not a game visual fix. Nonperspective and exceptional-input cases remain untested.
+The full Metal `make .../gfx/tests check` run passed, including this test.
+The system Python unittest run did not pass: 72 tests were attempted with three
+errors (two missing `cryptography` imports and one synthetic rewriter subprocess
+failure). No Python implementation was changed; this is incomplete suite evidence,
+not a claim that those errors are caused or repaired by the new Metal test.
 
 ## Next work
 

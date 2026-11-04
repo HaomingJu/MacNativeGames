@@ -5,13 +5,19 @@ GFX = $(filter-out ../nvn/hle_nvn.c ../nvn/nvn_mtl.m,$(sort $(wildcard ../nvn/*.
 FW = -framework Metal -framework MetalFX -framework Foundation -framework QuartzCore -framework ImageIO -framework CoreGraphics -framework UniformTypeIdentifiers
 
 .PHONY: check
-check: build/t_tex_cube_array build/t_render_cond build/t_store_action build/t_texture_lifecycle
+check: build/t_tex_cube_array build/t_render_cond build/t_store_action build/t_texture_lifecycle build/t_perspective_clip_synthetic
 	MTL_DEBUG_LAYER=1 ./build/t_tex_cube_array
 	./build/t_render_cond
 	MTL_DEBUG_LAYER=1 ./build/t_store_action
 	@for mode in alt snapshot snapshot_norace legal late async reregister; do \
 	    MTL_DEBUG_LAYER=1 ./build/t_texture_lifecycle $$mode || exit $$?; \
 	done
+	MTL_DEBUG_LAYER=1 ./build/t_perspective_clip_synthetic
+
+# Standalone synthetic Metal test: no production renderer or game-profile dependency.
+build/t_perspective_clip_synthetic: t_perspective_clip_synthetic.m
+	@mkdir -p build
+	clang -O1 -g -Wall -fobjc-arc -o $@ $< -framework Metal -framework Foundation
 
 $(GAME_H):
 	$(MAKE) -C ../../host game_profile GAME=$(GAME)
