@@ -51,13 +51,17 @@ def prepare_state(path):
 
 
 def child_env(cfg, state, hostseg_diag=False, cmdstat=False, record_path=None, replay_path=None, control_path=None,
-              conservative_attachments=False):
+              conservative_attachments=False, mac_focus_loss=None):
     """Allowlist rather than inheriting cloud sync, input scripts or profiles."""
+    if mac_focus_loss not in (None, 'keep', 'notify'):
+        raise ValueError('mac focus loss policy must be keep or notify')
     env = {'PATH': '/usr/bin:/bin', 'HOME': str(state), 'TMPDIR': str(state / 'temp'),
             'DM_ROOT': str(state), 'DM_SAVE': str(state / 'save'),
             'DM_TEMP': str(state / 'temp'), 'DM_ROMFS': cfg['romfs'],
             'DM_NVN_SHMAP': cfg['shader_map'], 'DM_MSL_DIR': cfg['metal'],
             'DM_WINDOW': '1', 'DM_AUDIO': '1', 'DM_LANG': 'zh-Hans'}
+    if mac_focus_loss is not None:
+        env['DM_MAC_FOCUS_LOSS'] = mac_focus_loss
     if hostseg_diag:
         env['DM_NVN_HOSTSEG_DIAG'] = '1'
     if cmdstat:
@@ -160,7 +164,7 @@ def already_running(host):
 
 
 def run(cfg, hostseg_diag=False, cmdstat=False, record=False, replay_name=None, timeout_seconds=None, save_test=False,
-        conservative_attachments=False):
+        conservative_attachments=False, mac_focus_loss=None):
     if sum((bool(record), replay_name is not None, bool(save_test))) > 1:
         raise ValueError('recording, replay and save test are mutually exclusive')
     if timeout_seconds is not None and (not (replay_name is not None or save_test) or not 1 <= timeout_seconds <= 3600):
@@ -244,7 +248,8 @@ def run(cfg, hostseg_diag=False, cmdstat=False, record=False, replay_name=None, 
                 child = subprocess.Popen(cmd, cwd=state, env=child_env(cfg, state, hostseg_diag, cmdstat,
                                                                      recording / 'input.txt' if recording else None,
                                                                      replay_path, control_path,
-                                                                     conservative_attachments=conservative_attachments), stdout=log,
+                                                                     conservative_attachments=conservative_attachments,
+                                                                     mac_focus_loss=mac_focus_loss), stdout=log,
                                          stderr=subprocess.STDOUT, pass_fds=(fd,), start_new_session=True)
                 try:
                     rc = child.wait(timeout=timeout_seconds)
@@ -275,6 +280,7 @@ def run(cfg, hostseg_diag=False, cmdstat=False, record=False, replay_name=None, 
         result['host_segment_diagnostics_requested'] = bool(hostseg_diag)
         result['command_statistics_requested'] = bool(cmdstat)
         result['conservative_attachments_requested'] = bool(conservative_attachments)
+        result['mac_focus_loss_requested'] = mac_focus_loss
         result['mode'] = 'record' if record else 'replay' if replay_name is not None else 'save_test' if save_test else 'manual'
         result['timed_out'] = timed_out
         result['forced_shutdown'] = forced_shutdown
@@ -324,6 +330,8 @@ def main():
                         help='record command usage statistics; may affect performance')
     parser.add_argument('--conservative-attachments', action='store_true',
                         help='disable unwritten-attachment discard optimization for a graphics comparison')
+    parser.add_argument('--mac-focus-loss', choices=('keep', 'notify'),
+                        help='override Mac application focus on key loss for a diagnostic comparison')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--record', action='store_true', help='capture inputs and a private pre-run save snapshot')
     mode.add_argument('--replay', metavar='RECORDING', help='replay a recording using a separate scratch save')
@@ -338,7 +346,8 @@ def main():
         return run(cfg, hostseg_diag=args.hostseg_diag, cmdstat=args.cmdstat,
                    record=args.record, replay_name=replay,
                    timeout_seconds=args.timeout if args.timeout is not None else (1200 if replay else 180 if args.save_test else None),
-                   save_test=args.save_test, conservative_attachments=args.conservative_attachments)
+                   save_test=args.save_test, conservative_attachments=args.conservative_attachments,
+                   mac_focus_loss=args.mac_focus_loss)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print('无法启动测试：' + str(exc), file=sys.stderr)
         return 1

@@ -58,7 +58,7 @@ static int child_burst(int kind) {
     return WIFEXITED(st) && WEXITSTATUS(st) == 0;
 }
 int main(void) {
-    unsetenv("DM_OE_SCRIPT"); reset();
+    unsetenv("DM_OE_SCRIPT"); g_mac_keep_focus = 0; reset();
     CHECK(h_oe_InactivityMode() == 0 && !h_oe_InactivityExtQ(), "inactivity extension starts disabled");
     h_oe_InactivityExtSafe(1);
     CHECK(h_oe_InactivityMode() == 1 && h_oe_InactivityExtQ(), "normal inactivity extension is mode 1");
@@ -153,5 +153,32 @@ int main(void) {
     h_oe_SetFocusMode(3); dm_applet_enter("test");
     CHECK(empty() && h_oe_GetFocus() == 2, "focus mode 3: an applet changes the state without a notification");
     dm_applet_leave(); CHECK(empty() && h_oe_GetFocus() == 1, "focus mode 3: back to 1 without a notification");
+#if !TARGET_OS_IPHONE
+    reset(); g_mac_keep_focus = 1;
+    dm_focus_set(2);
+    CHECK(dm_focus_now() == 2 && h_oe_GetFocus() == 1 && empty(), "Mac key loss: physical state 2, application state 1, no notification");
+    dm_focus_set(1);
+    CHECK(dm_focus_now() == 1 && h_oe_GetFocus() == 1 && empty(), "Mac key regain: application stays focused without redundant notification");
+    dm_focus_set(2); dm_applet_enter("test");
+    CHECK(dm_focus_now() == 2 && h_oe_GetFocus() == 2 && pop_is(15) && empty(), "applet still takes focus over an inactive Mac window");
+    dm_applet_enter("nested"); dm_applet_leave();
+    CHECK(h_oe_GetFocus() == 2 && empty(), "nested applet keeps application out of focus");
+    dm_focus_set(1);
+    CHECK(h_oe_GetFocus() == 2 && empty(), "Mac key regain cannot steal focus from the applet");
+    dm_focus_set(2); dm_applet_leave();
+    CHECK(h_oe_GetFocus() == 1 && pop_is(15) && empty(), "closing the last applet restores application focus even when Mac window is not key");
+    dm_focus_set(3);
+    CHECK(dm_focus_now() == 3 && h_oe_GetFocus() == 3 && pop_is(15) && empty(), "minimize/background remains state 3");
+    dm_focus_set(2);
+    CHECK(dm_focus_now() == 2 && h_oe_GetFocus() == 1 && pop_is(15) && empty(), "restored non-key window resumes application focus");
+    dm_applet_enter("test"); pop_is(15); dm_focus_set(3);
+    CHECK(h_oe_GetFocus() == 3 && pop_is(15) && empty(), "background remains state 3 with an open applet");
+    dm_focus_set(2);
+    CHECK(h_oe_GetFocus() == 2 && pop_is(15) && empty(), "background resume still respects open applet focus");
+    dm_applet_leave();
+    CHECK(h_oe_GetFocus() == 1 && pop_is(15) && empty(), "applet close after resume returns application focus");
+    reset(); g_mac_keep_focus = 0; dm_focus_set(2);
+    CHECK(h_oe_GetFocus() == 2 && pop_is(15) && empty(), "default/notify profiles retain the original focus behavior");
+#endif
     printf("== oe %d checks, %d failed ==\n", checks, fails); return fails != 0;
 }

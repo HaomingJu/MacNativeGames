@@ -17,3 +17,7 @@ sys_resource	0x0
 render_cond	on
 shader_groups	/=archive
 shader_note	Experimental profile; shader tables are generated privately
+
+# Match the desktop Zelda host: key loss releases input without a guest task switch.
+# Minimize and library applets still change application focus.
+mac_focus_loss	keep

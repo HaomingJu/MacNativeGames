@@ -29,6 +29,37 @@ class DiagnosticTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mod.prepare_state(root / 'link')
 
+    def test_mac_focus_override_is_explicit_and_validated(self):
+        from unittest.mock import patch
+        cfg = {'romfs': '/a', 'shader_map': '/b', 'metal': '/c'}
+        with patch.dict(os.environ, {'DM_MAC_FOCUS_LOSS': 'notify'}):
+            self.assertNotIn('DM_MAC_FOCUS_LOSS', mod.child_env(cfg, Path('/private')))
+            for policy in ('keep', 'notify'):
+                self.assertEqual(mod.child_env(cfg, Path('/private'), mac_focus_loss=policy)['DM_MAC_FOCUS_LOSS'], policy)
+        with self.assertRaisesRegex(ValueError, 'mac focus loss policy'):
+            mod.child_env(cfg, Path('/private'), mac_focus_loss='invalid')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS sandbox test')
+    def test_mac_focus_cli_reaches_host_and_summary(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            host, modules, romfs, shmap, metal = (root / x for x in ('fakehost', 'modules', 'rom', 'map', 'metal'))
+            modules.mkdir(); metal.mkdir(); romfs.touch(); shmap.touch()
+            for f in ('main.patched.bin', 'sdk.patched.bin'): (modules / f).touch()
+            host.write_text('#!/bin/sh\n[ "$DM_MAC_FOCUS_LOSS" = keep ] || exit 3\nexit 0\n')
+            host.chmod(0o700)
+            cfg = {'state': str(root / 'state'), 'host': str(host), 'modules': str(modules),
+                   'romfs': str(romfs), 'shader_map': str(shmap), 'metal': str(metal)}
+            config = root / 'config.json'; config.write_text(json.dumps(cfg))
+            proc = subprocess.run([sys.executable, str(ROOT / 'diagnostic_launch.py'), '--config', str(config),
+                                   '--mac-focus-loss', 'keep'], capture_output=True, text=True, timeout=20)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            reports = list((root / 'state' / 'reports').iterdir())
+            self.assertEqual(len(reports), 1)
+            result = json.loads((reports[0] / 'summary.json').read_text())
+            self.assertEqual(result['mac_focus_loss_requested'], 'keep')
+            self.assertEqual(result['exit_code'], 0)
+
     def test_summary_copies_no_raw_text(self):
         with tempfile.TemporaryDirectory() as name:
             log = Path(name) / 'host.log'
