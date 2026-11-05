@@ -318,7 +318,8 @@ namespace Ryujinx.Graphics.Shader.Translation
 
             if (dict.TryGetValue(info, out TextureMeta existingMeta))
             {
-                dict[info] = MergeTextureMeta(meta, existingMeta);
+                meta = MergeTextureMeta(meta, existingMeta);
+                dict[info] = meta;
                 setIndex = existingMeta.Set;
                 binding = existingMeta.Binding;
             }

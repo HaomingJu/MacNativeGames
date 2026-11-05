@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <UseAppHost>false</UseAppHost>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <VendorRoot>../../vendor/ryujinx/src</VendorRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <!-- Unused GLSL resource loading must fail if a metadata test reaches it. -->
+    <Compile Include="UnusedGlslResourceLoader.cs" />
+    <!-- Compile the actual implementation in this assembly, so internal APIs need no reflection. -->
+    <Compile Include="$(VendorRoot)/Ryujinx.Graphics.Shader/**/*.cs"
+             Exclude="$(VendorRoot)/Ryujinx.Graphics.Shader/**/obj/**;$(VendorRoot)/Ryujinx.Graphics.Shader/**/bin/**;$(VendorRoot)/Ryujinx.Graphics.Shader/**/._*" />
+    <Compile Include="$(VendorRoot)/Spv.Generator/**/*.cs"
+             Exclude="$(VendorRoot)/Spv.Generator/**/obj/**;$(VendorRoot)/Spv.Generator/**/bin/**;$(VendorRoot)/Spv.Generator/**/._*" />
+    <!-- Only the real Common helpers used by the shader project; no package-dependent Common project. -->
+    <Compile Include="$(VendorRoot)/Ryujinx.Common/Pools/ObjectPool.cs" />
+    <Compile Include="$(VendorRoot)/Ryujinx.Common/Memory/IArray.cs" />
+    <Compile Include="$(VendorRoot)/Ryujinx.Common/Memory/StructArrayHelpers.cs" />
+    <Compile Include="$(VendorRoot)/Ryujinx.Common/Utilities/BitUtils.cs" />
+    <Compile Include="$(VendorRoot)/Ryujinx.Common/Utilities/BitfieldExtensions.cs" />
+    <EmbeddedResource Include="$(VendorRoot)/Ryujinx.Graphics.Shader/CodeGen/Glsl/HelperFunctions/MultiplyHighS32.glsl"
+                      LogicalName="Ryujinx.Graphics.Shader.CodeGen.Glsl.HelperFunctions.MultiplyHighS32.glsl" />
+    <EmbeddedResource Include="$(VendorRoot)/Ryujinx.Graphics.Shader/CodeGen/Glsl/HelperFunctions/MultiplyHighU32.glsl"
+                      LogicalName="Ryujinx.Graphics.Shader.CodeGen.Glsl.HelperFunctions.MultiplyHighU32.glsl" />
+    <EmbeddedResource Include="$(VendorRoot)/Ryujinx.Graphics.Shader/CodeGen/Glsl/HelperFunctions/SwizzleAdd.glsl"
+                      LogicalName="Ryujinx.Graphics.Shader.CodeGen.Glsl.HelperFunctions.SwizzleAdd.glsl" />
+  </ItemGroup>
+  <Target Name="RequireExternalOutput" BeforeTargets="Restore;PrepareForBuild">
+    <Error Condition="'$(RegressionOutputRoot)' == ''"
+           Text="Use run.py --output with a directory outside the checkout; generated files must stay external." />
+  </Target>
+</Project>
