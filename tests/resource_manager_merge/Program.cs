@@ -61,6 +61,9 @@ static class Program
                                TextureFlags flags = TextureFlags.None) =>
         new(Instruction.TextureSample, type, flags, expected, usage);
 
+    private static Step LodQuery(SamplerType type, SamplerType expected, TextureUsageFlags usage) =>
+        new(Instruction.Lod, type, TextureFlags.None, expected, usage);
+
     private static Step Query(SamplerType type, SamplerType expected, TextureUsageFlags usage) =>
         new(Instruction.TextureQuerySize, type, TextureFlags.None, expected, usage);
 
@@ -204,6 +207,69 @@ static class Program
         Scalar("image2d_then_image3d_first_accurate_wins", true,
             Image(Instruction.ImageLoad, SamplerType.Texture2D, SamplerType.Texture2D, Scale),
             Image(Instruction.ImageLoad, SamplerType.Texture3D, SamplerType.Texture2D, Unscaled));
+
+        // Self-authored Lod/Shadow cases; a full sample type outranks Lod shape.
+        // The conflicting 2D/3D rows below are policy boundaries, not valid-game claims.
+        Scalar("lod2d_then_shadow2d", false,
+            LodQuery(SamplerType.Texture2D, SamplerType.Texture2D, TextureUsageFlags.None),
+            Sample(SamplerType.Texture2D | SamplerType.Shadow, SamplerType.Texture2D | SamplerType.Shadow, TextureUsageFlags.None));
+        Scalar("shadow2d_then_lod2d", false,
+            Sample(SamplerType.Texture2D | SamplerType.Shadow, SamplerType.Texture2D | SamplerType.Shadow, TextureUsageFlags.None),
+            LodQuery(SamplerType.Texture2D, SamplerType.Texture2D | SamplerType.Shadow, TextureUsageFlags.None));
+        Scalar("lod2darray_then_shadow2darray", false,
+            LodQuery(SamplerType.Texture2D | SamplerType.Array, SamplerType.Texture2D | SamplerType.Array, TextureUsageFlags.None),
+            Sample(SamplerType.Texture2D | SamplerType.Array | SamplerType.Shadow, SamplerType.Texture2D | SamplerType.Array | SamplerType.Shadow, TextureUsageFlags.None));
+        Scalar("shadow2darray_then_lod2darray", false,
+            Sample(SamplerType.Texture2D | SamplerType.Array | SamplerType.Shadow, SamplerType.Texture2D | SamplerType.Array | SamplerType.Shadow, TextureUsageFlags.None),
+            LodQuery(SamplerType.Texture2D | SamplerType.Array, SamplerType.Texture2D | SamplerType.Array | SamplerType.Shadow, TextureUsageFlags.None));
+        Scalar("lodcube_then_shadowcube", false,
+            LodQuery(SamplerType.TextureCube, SamplerType.TextureCube, TextureUsageFlags.None),
+            Sample(SamplerType.TextureCube | SamplerType.Shadow, SamplerType.TextureCube | SamplerType.Shadow, TextureUsageFlags.None));
+        Scalar("shadowcube_then_lodcube", false,
+            Sample(SamplerType.TextureCube | SamplerType.Shadow, SamplerType.TextureCube | SamplerType.Shadow, TextureUsageFlags.None),
+            LodQuery(SamplerType.TextureCube, SamplerType.TextureCube | SamplerType.Shadow, TextureUsageFlags.None));
+        Scalar("lod2d_query_then_shadow2d", false,
+            LodQuery(SamplerType.Texture2D, SamplerType.Texture2D, TextureUsageFlags.None),
+            Query(SamplerType.Texture2D, SamplerType.Texture2D, Scale),
+            Sample(SamplerType.Texture2D | SamplerType.Shadow, SamplerType.Texture2D | SamplerType.Shadow, Scale));
+        Scalar("query_lod2d_then_shadow2d", false,
+            Query(SamplerType.Texture2D, SamplerType.Texture2D, Scale),
+            LodQuery(SamplerType.Texture2D, SamplerType.Texture2D, Scale),
+            Sample(SamplerType.Texture2D | SamplerType.Shadow, SamplerType.Texture2D | SamplerType.Shadow, Scale));
+        Scalar("shadow2d_query_then_lod2d", false,
+            Sample(SamplerType.Texture2D | SamplerType.Shadow, SamplerType.Texture2D | SamplerType.Shadow, TextureUsageFlags.None),
+            Query(SamplerType.Texture2D, SamplerType.Texture2D | SamplerType.Shadow, Scale),
+            LodQuery(SamplerType.Texture2D, SamplerType.Texture2D | SamplerType.Shadow, Scale));
+        Scalar("lod2d_shadow2d_then_query", false,
+            LodQuery(SamplerType.Texture2D, SamplerType.Texture2D, TextureUsageFlags.None),
+            Sample(SamplerType.Texture2D | SamplerType.Shadow, SamplerType.Texture2D | SamplerType.Shadow, TextureUsageFlags.None),
+            Query(SamplerType.Texture2D, SamplerType.Texture2D | SamplerType.Shadow, Scale));
+        Scalar("lod3d_then_default2d_query", false,
+            LodQuery(SamplerType.Texture3D, SamplerType.Texture3D, TextureUsageFlags.None),
+            Query(SamplerType.Texture2D, SamplerType.Texture3D, Scale));
+        Scalar("default2d_query_then_lod3d", false,
+            Query(SamplerType.Texture2D, SamplerType.Texture2D, Scale),
+            LodQuery(SamplerType.Texture3D, SamplerType.Texture3D, Scale));
+        Scalar("lod3d_then_sample2d_full_type_wins", false,
+            LodQuery(SamplerType.Texture3D, SamplerType.Texture3D, TextureUsageFlags.None),
+            Sample(SamplerType.Texture2D, SamplerType.Texture2D, TextureUsageFlags.None));
+        Scalar("sample2d_then_lod3d_full_type_wins", false,
+            Sample(SamplerType.Texture2D, SamplerType.Texture2D, TextureUsageFlags.None),
+            LodQuery(SamplerType.Texture3D, SamplerType.Texture2D, TextureUsageFlags.None));
+        Scalar("lod2d_then_sample3d_full_type_wins", false,
+            LodQuery(SamplerType.Texture2D, SamplerType.Texture2D, TextureUsageFlags.None),
+            Sample(SamplerType.Texture3D, SamplerType.Texture3D, TextureUsageFlags.None));
+        Scalar("sample3d_then_lod2d_full_type_wins", false,
+            Sample(SamplerType.Texture3D, SamplerType.Texture3D, TextureUsageFlags.None),
+            LodQuery(SamplerType.Texture2D, SamplerType.Texture3D, TextureUsageFlags.None));
+        Scalar("lod3d_query_sample2d_full_type_wins", false,
+            LodQuery(SamplerType.Texture3D, SamplerType.Texture3D, TextureUsageFlags.None),
+            Query(SamplerType.Texture2D, SamplerType.Texture3D, Scale),
+            Sample(SamplerType.Texture2D, SamplerType.Texture2D, Scale));
+        Scalar("lod2d_query_sample3d_full_type_wins", false,
+            LodQuery(SamplerType.Texture2D, SamplerType.Texture2D, TextureUsageFlags.None),
+            Query(SamplerType.Texture2D, SamplerType.Texture2D, Scale),
+            Sample(SamplerType.Texture3D, SamplerType.Texture3D, Scale));
 
         Console.WriteLine(JsonSerializer.Serialize(new {
             fixture = "actual vendored ResourceManager; literal registrations",

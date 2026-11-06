@@ -13,9 +13,13 @@ dependencies into the test. ResourceManager, ShaderProperties and resource
 descriptors remain the actual vendor classes. GLSL generation is outside this
 fixture's scope; no loader implementation or merge algorithm is copied.
 
-The 16 cases cover sample/query ordering, integer-coordinate and image usage
-flags, query-only controls, separate array and scalar resources, and the existing
-first-accurate-type policy for textures and images in both orders.
+The 34 cases cover sample/query ordering, integer-coordinate and image usage
+flags, query-only controls, separate array and scalar resources, the existing
+first-accurate-type policy for textures and images, and Lod shape priority.
+The Lod cases include depth-compare Shadow samples in 2D, 2D-array and cube forms,
+both registration orders, and adjacent size queries. A full sample type outranks
+Lod shape, which outranks a guessed query type. Conflicting dimension rows are
+explicit policy boundaries, not claims about valid game-resource use.
 Assertions run after every registration, so a later operation cannot hide an
 earlier inconsistent declaration. Expected types and flags are explicit values.
 
@@ -48,6 +52,15 @@ Each ran the same 16 cases and 466 checks: the corrected implementation had zero
 failures (exit 0), while reverting only the two-line metadata fix produced 12
 assertion failures (exit 1). Source hashes remained unchanged during both runs.
 A build failure does not qualify as the expected negative result.
+
+A subsequent isolated Lod comparison used the expanded 34 cases and 1,138 checks
+for each of three source trees. All restored and built successfully. The existing
+metadata-publication correction had four assertion failures where size-query
+fallback replaced Lod3D. Marking Lod fully accurate produced 22 failures,
+including loss of Shadow and incorrect precedence over a later full sample.
+The separate Lod shape-priority candidate had zero failures. Test exits were
+1, 1 and 0 respectively; source hashes stayed unchanged. The original 16-case
+publication comparison above remains a separate recorded result.
 
 Run through the wrapper so generated files remain external. To repeat the
 negative control, use separate source copies differing only in that correction;

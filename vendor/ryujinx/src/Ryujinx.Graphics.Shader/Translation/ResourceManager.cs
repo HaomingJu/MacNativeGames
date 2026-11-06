@@ -36,6 +36,7 @@ namespace Ryujinx.Graphics.Shader.Translation
             public int Set;
             public int Binding;
             public bool AccurateType;
+            public bool LodKnownType;
             public SamplerType Type;
             public TextureUsageFlags UsageFlags;
         }
@@ -234,6 +235,7 @@ namespace Ryujinx.Graphics.Shader.Translation
             bool isImage = inst.IsImage();
             bool isWrite = inst.IsImageStore();
             bool accurateType = !inst.IsTextureQuery();
+            bool lodKnownType = inst == Instruction.Lod && type != SamplerType.None;
             bool intCoords = isImage || flags.HasFlag(TextureFlags.IntCoords) || inst == Instruction.TextureQuerySize;
             bool coherent = flags.HasFlag(TextureFlags.Coherent);
 
@@ -252,6 +254,7 @@ namespace Ryujinx.Graphics.Shader.Translation
                 intCoords,
                 isWrite,
                 accurateType,
+                lodKnownType,
                 coherent,
                 separate);
 
@@ -270,6 +273,7 @@ namespace Ryujinx.Graphics.Shader.Translation
             bool intCoords,
             bool write,
             bool accurateType,
+            bool lodKnownType,
             bool coherent,
             bool separate)
         {
@@ -309,6 +313,7 @@ namespace Ryujinx.Graphics.Shader.Translation
             TextureMeta meta = new TextureMeta()
             {
                 AccurateType = accurateType,
+                LodKnownType = lodKnownType,
                 Type = type,
                 UsageFlags = usageFlags,
             };
@@ -402,13 +407,16 @@ namespace Ryujinx.Graphics.Shader.Translation
             meta.Binding = existingMeta.Binding;
             meta.UsageFlags |= existingMeta.UsageFlags;
 
-            // If the texture we have has inaccurate type information, then
-            // we prefer the most accurate one.
-            if (existingMeta.AccurateType)
+            // A sample supplies the full type. Lod supplies a shape, but not
+            // the shadow flag, so it must not override a sample. Prefer a
+            // Lod-derived shape over a potentially guessed query type.
+            if (existingMeta.AccurateType || (!meta.AccurateType && existingMeta.LodKnownType))
             {
-                meta.AccurateType = true;
                 meta.Type = existingMeta.Type;
             }
+
+            meta.AccurateType |= existingMeta.AccurateType;
+            meta.LodKnownType |= existingMeta.LodKnownType;
 
             return meta;
         }
