@@ -5,7 +5,11 @@ GFX = $(filter-out ../nvn/hle_nvn.c ../nvn/nvn_mtl.m,$(sort $(wildcard ../nvn/*.
 FW = -framework Metal -framework MetalFX -framework Foundation -framework QuartzCore -framework ImageIO -framework CoreGraphics -framework UniformTypeIdentifiers
 
 .PHONY: check
-check: build/t_tex_cube_array build/t_render_cond build/t_store_action build/t_texture_lifecycle build/t_perspective_clip_synthetic build/t_hdr_color_synthetic
+check: build/t_conditional_pending build/t_cpu_3d_initial build/t_image_attachment_store build/t_clear_layers build/t_tex_cube_array build/t_render_cond build/t_store_action build/t_texture_lifecycle build/t_perspective_clip_synthetic build/t_hdr_color_synthetic
+	MTL_DEBUG_LAYER=1 ./build/t_conditional_pending
+	MTL_DEBUG_LAYER=1 ./build/t_cpu_3d_initial
+	MTL_DEBUG_LAYER=1 ./build/t_image_attachment_store
+	MTL_DEBUG_LAYER=1 ./build/t_clear_layers
 	MTL_DEBUG_LAYER=1 ./build/t_tex_cube_array
 	./build/t_render_cond
 	MTL_DEBUG_LAYER=1 ./build/t_store_action
@@ -48,3 +52,19 @@ build/t_texture_lifecycle: t_texture_lifecycle.m t_host_stubs.c ../nvn/nvn_mtl.m
 build/t_hdr_color_synthetic: t_hdr_color_synthetic.m t_host_stubs.c ../nvn/nvn_mtl.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c $(GFX) $(wildcard ../nvn/*.h ../nvn/*.inc ../nvn/include/*.h ../tex/*.h) $(GAME_H)
 	@mkdir -p build
 	clang $(CFLAGS) -fobjc-arc -o $@ t_hdr_color_synthetic.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(GFX) $(FW)
+
+build/t_clear_layers: t_clear_layers.m t_host_stubs.c ../nvn/nvn_mtl.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c $(GFX) $(wildcard ../nvn/*.h ../nvn/*.inc ../nvn/include/*.h ../tex/*.h) $(GAME_H)
+	@mkdir -p build
+	clang $(CFLAGS) -fobjc-arc -o $@ t_clear_layers.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(GFX) $(FW)
+
+build/t_image_attachment_store: t_image_attachment_store.m t_host_stubs.c ../nvn/nvn_mtl.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c $(GFX) $(wildcard ../nvn/*.h ../nvn/*.inc ../nvn/include/*.h ../tex/*.h) $(GAME_H)
+	@mkdir -p build
+	clang $(CFLAGS) -fobjc-arc -o $@ t_image_attachment_store.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(GFX) $(FW)
+
+build/t_cpu_3d_initial: t_cpu_3d_initial.m t_host_stubs.c ../nvn/nvn_mtl.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c $(GFX) $(wildcard ../nvn/*.h ../nvn/*.inc ../nvn/include/*.h ../tex/*.h) $(GAME_H)
+	@mkdir -p build
+	clang $(CFLAGS) -fobjc-arc -o $@ t_cpu_3d_initial.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(GFX) $(FW)
+
+build/t_conditional_pending: t_conditional_pending.m t_host_stubs.c ../nvn/nvn_mtl.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c $(GFX) $(wildcard ../nvn/*.h ../nvn/*.inc ../nvn/include/*.h ../tex/*.h) $(GAME_H)
+	@mkdir -p build
+	clang $(CFLAGS) -fobjc-arc -o $@ t_conditional_pending.m ../nvn/hle_nvn.c ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(GFX) $(FW)

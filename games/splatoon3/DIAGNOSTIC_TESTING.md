@@ -82,6 +82,19 @@ synthetic crash and interrupted shutdown. They do not launch the real game or
 verify Mac window interactions, GPU correctness, actual game saves, or the
 system crash reporter. Manual testing is still needed before any release.
 
+## Opt-in conservative-render build
+
+`-DDM_NVN_CONSERVATIVE_RENDER=1` disables inline/across-pass uniform deferral
+and deferred pass merging at compile time. Normal builds retain their previous
+defaults. This is an unverified compatibility experiment, not a shader NaN
+repair; an earlier uniform-deferral-only experiment did not remove corruption.
+It may increase pass count and lower performance. `HOSTSEG_CAP` can also be
+overridden for a separate diagnostic build; it is command-segment capacity,
+not total host memory, and does not guarantee stability.
+Build to a new private host path, preserve existing hosts and use `--save-test`
+for manual testing. Do not publish a release or commit this experiment as a
+tested repair before picture behavior has been checked.
+
 ## Recording and replay
 
 For one manual recording, start the diagnostic launcher with `--record`. Under
@@ -119,3 +132,20 @@ game uses motion aiming, use stick aiming during the recording where possible.
 Compare the private logs and game state before treating a replay as reproducing
 the original failure. Replays remain experimental and are not a substitute for
 gameplay, save restoration, graphics and release testing.
+
+## Mac application focus comparison
+
+New hosts support the profile key `mac_focus_loss` (`notify` by default,
+`keep` for this Splatoon profile). `keep` maintains guest application focus
+when only the Mac window loses key focus; window input is still released,
+physical focus still reaches the presentation watchdog, and background state
+3 and library applets still change guest focus. iOS is unaffected.
+
+For a config pointing at a newly built host, use `--save-test` together with
+`--mac-focus-loss notify` or `--mac-focus-loss keep` to override the profile for
+one comparison. The choice is recorded in `summary.json`. The launcher does
+not inherit an ambient `DM_MAC_FOCUS_LOSS` variable. An old binary ignores the
+new host policy and is not upgraded by passing this flag.
+
+See `notes/FOCUS_POLICY_VALIDATION.md` for the actual runtime evidence and the
+separate, unresolved intermittent Crater rendering issue.

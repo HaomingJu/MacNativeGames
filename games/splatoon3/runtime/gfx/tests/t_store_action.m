@@ -25,6 +25,20 @@ static void decisions(void) {
     }
 }
 
+static void image_store_decisions(void) {
+    sd_att a = {.load=1, .img=1, .state=1};
+    CHECK(sd_store_action(&a, 0) == MTLStoreActionDontCare, "image-only loaded color tile cannot overwrite shader writes");
+    a.rast=1;
+    CHECK(sd_store_action(&a, 0) == MTLStoreActionStore, "raster plus image keeps its tile store");
+    a.rast=0; a.depth=1;
+    CHECK(sd_store_action(&a, 0) == MTLStoreActionStore, "depth stays conservative with possible image aliases");
+    a.depth=2;
+    CHECK(sd_store_action(&a, 0) == MTLStoreActionStore, "stencil stays conservative with possible image aliases");
+    a.depth=0; a.load=0;
+    CHECK(sd_store_action(&a, 0) == MTLStoreActionStore, "a non-loaded tile does not take the image-only rule");
+    a.load=1; a.img=0;
+    CHECK(sd_store_action(&a, 0) == MTLStoreActionStore, "ordinary unwritten loaded color still stores");
+}
 // Exercise production initialization and lookahead with all eight color slots
 // plus both planes of a combined depth-stencil attachment. No GPU work uses
 // this descriptor; each logical color slot has its own synthetic tex_t.
@@ -57,7 +71,7 @@ static void ten_attachments(id<MTLDevice> dev) {
     // diagnostics-only now, but must remain safe when enabled.
     int prior_udc = g_udc_ab; g_udc_ab = 1;
     S.ds.st = 1; S.ds.zpass_f = NVN_STENCIL_OP_REPLACE; S.st_wmask[0] = 0xff;
-    udc_note_draw(NULL);
+    udc_note_draw(NULL, 0);
     CHECK(g_sd[9].wrote && g_sd[9].wwhy == 5, "stencil write is recorded in the tenth entry");
     CHECK(g_pass.dfmt == 0x12345678u, "draw bookkeeping preserves neighboring pass state");
     g_udc_ab = prior_udc; S.ds.st = 0; S.ds.zpass_f = NVN_STENCIL_OP_KEEP; S.st_wmask[0] = 0;
@@ -141,7 +155,7 @@ static void preserve_depth_stencil(id<MTLDevice> dev, id<MTLCommandQueue> q) {
 }
 
 int main(void) { @autoreleasepool {
-    decisions();
+    decisions(); image_store_decisions();
     id<MTLDevice> dev = MTLCreateSystemDefaultDevice();
     CHECK(dev != nil, "Metal device available");
     id<MTLCommandQueue> q = [dev newCommandQueue];

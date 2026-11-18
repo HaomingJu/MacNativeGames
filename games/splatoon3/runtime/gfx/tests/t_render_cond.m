@@ -26,8 +26,8 @@ static void case_clear(int mode, uint64_t left, uint64_t right, int pending,
                        int should_clear, const char *label) {
     // Counter fields are 16 bytes apart, as required by the production replay.
     uint64_t counters[4] = { left, 0, right, 0 };
-    memset(g_rc_occ, 0, sizeof g_rc_occ);
-    g_rc_npend = 0;
+    nvn_hm_clear(&g_rc_occ, NULL);
+    g_rc_npend = 0; nvn_hm_clear(&g_rc_ts, NULL);
     if (pending) rc_note((uint64_t)(uintptr_t)counters, pending);
     R.clear_d = R.clear_s = 0;
     R.rt.depth = NULL;
