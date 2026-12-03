@@ -156,6 +156,7 @@ It is **on by default**. To turn it off: on a Mac, **MNG Launcher › Settings�
 - **2026-11-22: Breath of the Wild's Game Over title and cutscene name cards no longer show the wrong characters.**
 - **2026-11-14: WORLDEND SYNDROME 1.0.0 on Mac, experimental.** Built from your own base files; title through ADV, saves and the first loop were played ([games/worldend](games/worldend/README.md)).
 - **2026-11-13: experimental TMNT Mac source port.** Private-input build tools and host source are available under [`games/tmnt`](games/tmnt/README.md); complete playability and iOS are not validated.
+- **2026-11-12：潜水员戴夫（实验性）。** Switch 本体 v1.0.0.209 在 Apple silicon Mac 原生启动并可打包为独立 App；开场对话和控制已有用户验证，完整流程仍在测试，更新版和 DLC 尚不支持。见 [games/dave](games/dave/README.md)。
 - **2026-11-11: Rankings, an anonymous frame-rate board (Tears of the Kingdom, Breath of the Wild, Ocarina of Time, Mac).**
   A settings tab of its own (key 1) shows the latest board, one group per frame lock and interpolation setting. **Join the
   board** is off by default and never asked; once on, the session is kept on your Mac every 5 minutes and sent at start and
