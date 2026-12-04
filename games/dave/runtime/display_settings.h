@@ -7,7 +7,8 @@ extern uint64_t mfxup_completed(int context);
 extern uint64_t nvn_control_render_observed(void);
 
 enum { TOTK_WINDOWED, TOTK_FULLSCREEN, TOTK_BORDERLESS };
-static const unsigned displaySizes[][2]={{1280,720},{1600,900},{1920,1080},{2560,1440}};
+static const unsigned displaySizes[][2]={{1280,720},{1600,900},{1920,1080},{2560,1440},{3840,2160}};
+#define DISPLAY_SIZE_COUNT ((int)(sizeof displaySizes / sizeof displaySizes[0]))
 #ifdef GAME_DAVE
 static int displayResolution=3,displayMode=TOTK_WINDOWED,controlQuality=1,controlVsync=1,controlCap,controlFI;
 #else
@@ -37,7 +38,7 @@ static void display_load(void){
  const char *owner=getenv("TOTK_SLOT_OWNER");NSString *suite=owner&&*owner&&strcmp(owner,"user")?@"org.macnativegames.dave.display.tests":@"org.macnativegames.dave.display";
  displayDefaults=[[NSUserDefaults alloc] initWithSuiteName:suite];
  NSNumber *r=[displayDefaults objectForKey:@"resolution"],*m=[displayDefaults objectForKey:@"mode"],*q=[displayDefaults objectForKey:@"upscalePreset"];
- displayResolution=r&&r.integerValue>=0&&r.integerValue<4?r.intValue:2;displayMode=m&&m.integerValue>=0&&m.integerValue<=2?m.intValue:0;
+ displayResolution=r&&r.integerValue>=0&&r.integerValue<DISPLAY_SIZE_COUNT?r.intValue:displayResolution;displayMode=m&&m.integerValue>=0&&m.integerValue<=2?m.intValue:0;
  controlQuality=q&&q.integerValue>=0&&q.integerValue<=3?q.intValue:1;
  controlVsync=[displayDefaults objectForKey:@"vsync"]?[displayDefaults boolForKey:@"vsync"]:1;
  controlCap=(int)[displayDefaults integerForKey:@"nativeFrameCap"];if(controlCap!=0&&(controlCap<15||controlCap>240))controlCap=0;
@@ -108,7 +109,7 @@ static NSPopUpButton *controls_popup(NSView *v,NSArray *items,CGFloat y){NSPopUp
   self.tabs=[[NSTabView alloc] initWithFrame:NSMakeRect(20,100,620,425)];[p.contentView addSubview:self.tabs];
   NSView *graphics=controls_tab(self.tabs,@(TOTK_UI("画面","Graphics")));
   controls_label(graphics,@(TOTK_UI("目标分辨率","Target resolution")),326);
-  self.resolution=controls_popup(graphics,@[@"1280 × 720",@"1600 × 900",@"1920 × 1080",@"2560 × 1440"],322);
+  self.resolution=controls_popup(graphics,@[@"1280 × 720",@"1600 × 900",@"1920 × 1080",@"2560 × 1440",@"3840 × 2160"],322);
   controls_label(graphics,@(TOTK_UI("MetalFX 空间超分","MetalFX spatial upscaling")),273);
   self.quality=controls_popup(graphics,@[@(TOTK_UI("关闭 · 100% 渲染","Off · 100% rendering")),@(TOTK_UI("质量 · 约 67% 渲染","Quality · about 67%")),@(TOTK_UI("平衡 · 约 59% 渲染","Balanced · about 59%")),@(TOTK_UI("性能 · 50% 渲染","Performance · 50%"))],269);
   controls_label(graphics,@(TOTK_UI("抗锯齿","Antialiasing")),220);
@@ -185,5 +186,5 @@ void runtime_front_control_test(const char *command){
  if(!strncmp(command,"status",6)){dispatch_async(dispatch_get_main_queue(),^{uint64_t r=nvn_control_render_observed();fprintf(stderr,"[controls-status] frame=%llu scene=%ux%u canvas=%ux%u output=%.0fx%.0f MetalFX=%llu vsync=%d layer-sync=%d cap=%d FI=%d\n",(unsigned long long)dm_nvn_frame_count(),(unsigned)((r>>24)&4095),(unsigned)((r>>36)&4095),(unsigned)(r&4095),(unsigned)((r>>12)&4095),metalLayer.drawableSize.width,metalLayer.drawableSize.height,(unsigned long long)mfxup_completed(1),controlVsync,metalLayer.displaySyncEnabled,controlCap,controlFI);});return;}
 
  unsigned w,h;int q,s,cap,fi;if(sscanf(command,"%u %u %d %d %d %d",&w,&h,&q,&s,&cap,&fi)!=6||!totk_control_render(w,h,q)||cap<0||cap>240)return;
- dispatch_async(dispatch_get_main_queue(),^{for(unsigned i=0;i<4;i++)if(displaySizes[i][0]==w&&displaySizes[i][1]==h){displayResolution=(int)i;controlQuality=q;controlVsync=!!s;controlCap=cap;controlFI=!!fi;controls_apply();return;}});
+ dispatch_async(dispatch_get_main_queue(),^{for(unsigned i=0;i<(unsigned)DISPLAY_SIZE_COUNT;i++)if(displaySizes[i][0]==w&&displaySizes[i][1]==h){displayResolution=(int)i;controlQuality=q;controlVsync=!!s;controlCap=cap;controlFI=!!fi;controls_apply();return;}});
 }
