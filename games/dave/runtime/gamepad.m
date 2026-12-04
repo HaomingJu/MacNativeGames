@@ -76,11 +76,26 @@ void runtime_gamepad_detected_name(char *out, size_t cap) {
     }
 }
 
+static int gamepad_names_playstation(const char *text) {
+    if (!text) return 0;
+    return strcasestr(text, "playstation") || strcasestr(text, "dualsense") ||
+           strcasestr(text, "dualshock") || strcasestr(text, "sony");
+}
+
 static int face_by_position(GCController *controller) {
     int ov = atomic_load(&gamepadTypeOverride);
-    if (ov == 1 || ov == 2) return 1;
-    if (ov == 3) return 0;
-    return gamepad_face_by_position(controller.productCategory.UTF8String, controller.vendorName.UTF8String);
+    const char *cat = controller.productCategory.UTF8String;
+    const char *ven = controller.vendorName.UTF8String;
+    int is_nintendo = gamepad_names_nintendo(cat) || gamepad_names_nintendo(ven);
+    if (ov == 1) return 0;                    /* Xbox: match A/B/X/Y labels (Xbox A->A, B->B, X->X, Y->Y) */
+    if (ov == 2 || ov == 3) return is_nintendo ? 0 : 1;   /* PlayStation / Switch physical positions (right->A, bottom->B) */
+    /* Auto: respect explicit TOTK_FACE_BUTTONS if set; otherwise Xbox & Nintendo match A/B/X/Y labels, PlayStation uses physical positions. */
+    const char *e = getenv("TOTK_FACE_BUTTONS");
+    if (e && !strcmp(e, "label")) return 0;
+    if (e && !strcmp(e, "position")) return 1;
+    if (is_nintendo) return 0;
+    if (gamepad_names_playstation(cat) || gamepad_names_playstation(ven)) return 1;
+    return 0;
 }
 
 /* The physical buttons held, bit i = controller_physical_names[i]; the face buttons by where they sit

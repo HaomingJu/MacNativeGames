@@ -320,7 +320,10 @@ static NSString *dave_pad_auto_title(void) {
 
     /* Page 1: Input */
     self.gamepadTypePop = makePop(makeRow(self.inputPage, 0, @(TOTK_UI("手柄类型", "Controller type"))),
-                                  @[dave_pad_auto_title(), @"Xbox", @"PlayStation", @"Switch"],
+                                  @[dave_pad_auto_title(),
+                                    @(TOTK_UI("Xbox（按 A/B/X/Y 字母）", "Xbox (A/B/X/Y labels)")),
+                                    @(TOTK_UI("PlayStation（按位置）", "PlayStation (by position)")),
+                                    @(TOTK_UI("Switch（按 Switch 位置）", "Switch (Switch layout)"))],
                                   @selector(onGamepadType:));
     self.gamepadBgSwitch = makeSwitch(makeRow(self.inputPage, 1, @(TOTK_UI("后台手柄输入", "Controller input in background"))), @selector(onGamepadBg:));
     self.rumbleSwitch = makeSwitch(makeRow(self.inputPage, 2, @(TOTK_UI("手柄震动", "Controller rumble"))), @selector(onRumble:));
