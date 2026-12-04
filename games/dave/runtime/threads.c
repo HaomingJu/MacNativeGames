@@ -638,7 +638,7 @@ int svc_thread(int num, uint64_t *regs) {
         if (type != 0) {
             int32_t nv = val + 1;
             if (type == 2) {
-                if (cnt <= 0) nv = nw > 0 ? val - 1 : val + 1;
+                if (cnt <= 0) nv = nw > 0 ? val - 2 : val + 1;   /* Horizon: ModifyByWaitingCountIfEqual with count<=0 and waiters writes value-2 */
                 else nv = nw == 0 ? val + 1 : nw <= cnt ? val - 1 : val;
             }
             uint32_t e = (uint32_t)val;

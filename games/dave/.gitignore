@@ -1,11 +1,11 @@
 # Future local extraction and build outputs must never be committed.
-/extracted/
-/rewritten/
-/analysis/
-/build/
-/work/
-/tooling/
-/user-data/
+/extracted
+/rewritten
+/analysis
+/build
+/work
+/tooling
+/user-data
 /.venv/
 *.keys
 *.xci

@@ -8,7 +8,11 @@ extern uint64_t nvn_control_render_observed(void);
 
 enum { TOTK_WINDOWED, TOTK_FULLSCREEN, TOTK_BORDERLESS };
 static const unsigned displaySizes[][2]={{1280,720},{1600,900},{1920,1080},{2560,1440}};
+#ifdef GAME_DAVE
+static int displayResolution=3,displayMode=TOTK_WINDOWED,controlQuality=1,controlVsync=1,controlCap,controlFI;
+#else
 static int displayResolution=2,displayMode=TOTK_WINDOWED,controlQuality=1,controlVsync=1,controlCap,controlFI;
+#endif
 static BOOL displayTransition,displayBorderless,controlsLoaded;
 static NSRect displayWindowFrame;
 static NSUserDefaults *displayDefaults;
@@ -30,7 +34,7 @@ static void display_save(void){
  NSMutableArray *keys=[NSMutableArray new];for(int i=0;i<5;i++)[keys addObject:@(atomic_load(&controlKeys[i]))];[displayDefaults setObject:keys forKey:@"shortcuts"];
 }
 static void display_load(void){
- const char *owner=getenv("TOTK_SLOT_OWNER");NSString *suite=owner&&*owner&&strcmp(owner,"user")?@"org.macnativegames.totk.display.tests":@"org.macnativegames.totk.display";
+ const char *owner=getenv("TOTK_SLOT_OWNER");NSString *suite=owner&&*owner&&strcmp(owner,"user")?@"org.macnativegames.dave.display.tests":@"org.macnativegames.dave.display";
  displayDefaults=[[NSUserDefaults alloc] initWithSuiteName:suite];
  NSNumber *r=[displayDefaults objectForKey:@"resolution"],*m=[displayDefaults objectForKey:@"mode"],*q=[displayDefaults objectForKey:@"upscalePreset"];
  displayResolution=r&&r.integerValue>=0&&r.integerValue<4?r.intValue:2;displayMode=m&&m.integerValue>=0&&m.integerValue<=2?m.intValue:0;

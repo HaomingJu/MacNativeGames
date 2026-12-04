@@ -455,9 +455,53 @@ static void patch_pchtxt(Module *m) {
     fprintf(stderr, "[totk] TOTK_PCHTXT %s: %u patches, %u bytes in main (build id %s)\n", path, count, bytes, want);
 }
 
+#ifdef GAME_DAVE
+/* Experimental native 2K (2560x1440) for Dave base v1.0.0.209 (DAVE_NATIVE_2K=1):
+   Raises Unity's hardcoded Switch docked resolution (1920x1080) in ScreenManagerSwitch::SetResolution,
+   GfxDeviceNVN default backbuffer, GetDockedResolution, and NVN swapchain color/depth TextureBuilder
+   calls to 2560x1440 (0xa00 x 0x5a0). Swapchain pool storage size is computed dynamically via
+   nvnTextureBuilderGetStorageSize. Every site is verified against its original instruction first. */
+static void patch_dave_native_2k(Module *m) {
+    const char *e = getenv("DAVE_NATIVE_2K");
+    if (!e || strcmp(e, "1")) return;
+    static const GamePatch sites[] = {
+        {0x614090, 0x711e02bfu, 0x712802bfu, "cmp w21, #0x780 -> cmp w21, #0xa00"},
+        {0x614094, 0x5280f008u, 0x52814008u, "mov w8, #0x780 -> mov w8, #0xa00"},
+        {0x61409c, 0x7110e29fu, 0x7116829fu, "cmp w20, #0x438 -> cmp w20, #0x5a0"},
+        {0x6140a4, 0x52808708u, 0x5280b408u, "mov w8, #0x438 -> mov w8, #0x5a0"},
+        {0x6140e4, 0x711e02bfu, 0x712802bfu, "cmp w21, #0x780 -> cmp w21, #0xa00"},
+        {0x6140ec, 0x7110e29fu, 0x7116829fu, "cmp w20, #0x438 -> cmp w20, #0x5a0"},
+        {0xbc76f0, 0x52808703u, 0x5280b403u, "mov w3, #0x438 -> mov w3, #0x5a0"},
+        {0xbc76fc, 0x5280f002u, 0x52814002u, "mov w2, #0x780 -> mov w2, #0xa00"},
+        {0xbc88cc, 0x5280f008u, 0x52814008u, "mov w8, #0x780 -> mov w8, #0xa00"},
+        {0xbc88d4, 0x52808709u, 0x5280b409u, "mov w9, #0x438 -> mov w9, #0x5a0"},
+        {0xbc88e4, 0x5280f008u, 0x52814008u, "mov w8, #0x780 -> mov w8, #0xa00"},
+        {0xbc88ec, 0x52808708u, 0x5280b408u, "mov w8, #0x438 -> mov w8, #0x5a0"},
+        {0xbde8c0, 0x52808715u, 0x5280b415u, "mov w21, #0x438 -> mov w21, #0x5a0"},
+        {0xbde8c8, 0x5280f001u, 0x52814001u, "mov w1, #0x780 -> mov w1, #0xa00"},
+        {0xbde95c, 0x5280f001u, 0x52814001u, "mov w1, #0x780 -> mov w1, #0xa00"},
+        {0xbdeb3c, 0x5280f001u, 0x52814001u, "mov w1, #0x780 -> mov w1, #0xa00"},
+        {0xbdeb40, 0x52808702u, 0x5280b402u, "mov w2, #0x438 -> mov w2, #0x5a0"},
+    };
+    const size_t n = sizeof sites / sizeof sites[0];
+    for (size_t i = 0; i < n; i++) {
+        if (sites[i].offset + 4 > m->text_end) runtime_fail("DAVE_NATIVE_2K site outside main text");
+        uint32_t word; memcpy(&word, m->base + sites[i].offset, 4);
+        if (word != sites[i].original) {
+            fprintf(stderr, "[dave] DAVE_NATIVE_2K main+%#llx: found %08x, expected %08x (%s)\n",
+                    (unsigned long long)sites[i].offset, word, sites[i].original, sites[i].what);
+            runtime_fail("DAVE_NATIVE_2K: main does not match v1.0.0.209");
+        }
+    }
+    for (size_t i = 0; i < n; i++) memcpy(m->base + sites[i].offset, &sites[i].replacement, 4);
+    fprintf(stderr, "[dave] DAVE_NATIVE_2K=1: patched %zu verified instructions (1920x1080 -> 2560x1440)\n", n);
+}
+#endif
+
 void runtime_game_patches(Module *m) {
 #ifdef GAME_DAVE
-    patch_pchtxt(m);   /* no patch of this port's own: Ori runs as shipped */
+    patch_pchtxt(m);
+    patch_dave_native_2k(m);
     return;
 #endif
     runtime_survey_init(m);

@@ -37,7 +37,10 @@ def digest(path):
 
 def regular_file(root, relative):
     path = root / relative
-    if path.is_symlink() or not path.is_file() or root.resolve() not in path.resolve().parents:
+    # 工作目录（build、extracted 等）可以是指向 Debug 目录的符号链接；文件本身不能是链接，且必须落在该目录内。
+    parts = Path(relative).parts
+    base = (root / parts[0] if len(parts) > 1 else root).resolve() if parts and '..' not in parts and not Path(relative).is_absolute() else None
+    if base is None or path.is_symlink() or not path.is_file() or base not in path.resolve().parents:
         raise PackageError(f'运行文件缺失或不是目录内的普通文件：{relative}')
     return path
 
@@ -165,6 +168,7 @@ export TOTK_GAME_SLOT_DIR="$DATA/game-slot" TOTK_ROMFS_PROOF_DIR="$DATA/romfs-pr
 export TOTK_SHARED_FONTS="$GAME/extracted/firmware/shared-fonts"
 export TOTK_ROMFS="$GAME/extracted/base/romfs" TOTK_ROMFS_PATCHES=0 TOTK_ROMFS_MODS=0
 export TOTK_GPU_ALLOW_SUBMIT=1 TOTK_GPU_WIDEN=1 TOTK_GPU_BLOCKRT=1 TOTK_GPU_MIDCLEAR=1
+export DAVE_NATIVE_2K="${{DAVE_NATIVE_2K:-1}}"
 export TOTK_GPU_BUDGET_MB=2048 TOTK_MFX_UPSCALE=0 TOTK_ASSUME_FOCUS=1 TOTK_WINDOW_SIZE=1280x720
 cd "$GAME"
 exec "$GAME/build/dave-native" "$GAME/rewritten/base" "$MODE" >"$LOG" 2>&1
