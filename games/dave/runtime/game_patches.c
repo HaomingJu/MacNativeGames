@@ -462,17 +462,23 @@ static void patch_pchtxt(Module *m) {
    GfxDeviceNVN default backbuffer, GetDockedResolution, and NVN swapchain color/depth TextureBuilder
    calls. Swapchain pool storage size is computed dynamically via nvnTextureBuilderGetStorageSize.
    Every site is verified against its original instruction first. */
+extern int runtime_dave_saved_native_res(unsigned *w, unsigned *h);
+extern void runtime_dave_note_native_res(unsigned w, unsigned h);
 static void patch_dave_native_res(Module *m) {
-    unsigned w = 0, h = 0;
+    unsigned w = 1920, h = 1080;
     const char *res = getenv("DAVE_NATIVE_RES");
-    if (res && *res && strcmp(res, "0")) {
+    const char *e2k = getenv("DAVE_NATIVE_2K");
+    if (res && *res) {
+        if (!strcmp(res, "0")) { runtime_dave_note_native_res(1920, 1080); return; }
         if (sscanf(res, "%ux%u", &w, &h) != 2 || w < 640 || h < 360 || w > 4095 || h > 4095)
             runtime_fail("DAVE_NATIVE_RES must be <W>x<H> (640..4095 x 360..4095)");
-    } else {
-        const char *e2k = getenv("DAVE_NATIVE_2K");
-        if (!e2k || strcmp(e2k, "1")) return;
+    } else if (e2k && *e2k) {
+        if (!strcmp(e2k, "0")) { runtime_dave_note_native_res(1920, 1080); return; }
         w = 2560; h = 1440;
+    } else {
+        runtime_dave_saved_native_res(&w, &h);
     }
+    runtime_dave_note_native_res(w, h);
     if (w == 1920 && h == 1080) return;
     static const struct { uint64_t offset; uint32_t original; uint8_t is_h, is_cmp; } sites[] = {
         {0x614090, 0x711e02bfu, 0, 1},   /* cmp w21, #0x780 */

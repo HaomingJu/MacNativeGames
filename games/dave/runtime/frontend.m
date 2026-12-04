@@ -104,6 +104,7 @@ static CVReturn vsync_callback(CVDisplayLinkRef link,const CVTimeStamp *now,cons
 -(BOOL)canBecomeMainWindow{return YES;}
 @end
 static int cheat_panel_key(NSEvent *e);
+static BOOL dave_settings_open(void);
 static NSView *cheatPanel;
 @interface TOTKInputView:NSView
 @end
@@ -114,7 +115,7 @@ static NSView *cheatPanel;
  unsigned mods=((e.modifierFlags&NSEventModifierFlagCommand)?1:0)|((e.modifierFlags&NSEventModifierFlagOption)?2:0)|((e.modifierFlags&NSEventModifierFlagControl)?4:0)|((e.modifierFlags&NSEventModifierFlagShift)?8:0);
  if(!e.isARepeat)runtime_input_key_modifiers(e.keyCode,1,mods);
 }
--(void)keyUp:(NSEvent *)e{if(cheatPanel&&!cheatPanel.hidden)return;runtime_input_key_modifiers(e.keyCode,0,0);}
+-(void)keyUp:(NSEvent *)e{if((cheatPanel&&!cheatPanel.hidden)||dave_settings_open())return;runtime_input_key_modifiers(e.keyCode,0,0);}
 -(void)flagsChanged:(NSEvent *)e{if(e.keyCode==56)runtime_input_key(56,!!(e.modifierFlags&NSEventModifierFlagShift));if(e.keyCode==58)runtime_input_key(58,!!(e.modifierFlags&NSEventModifierFlagOption));}
 @end
 @interface TOTKShortcutHelp:NSView
@@ -336,9 +337,9 @@ static void front_install_menu(void){
  NSMenuItem *appItem=[NSMenuItem new];appItem.submenu=appMenu;[menu addItem:appItem];
  NSMenuItem *quit=[[NSMenuItem alloc] initWithTitle:@(TOTK_UI("退出 潜水员戴夫","Quit DAVE THE DIVER")) action:@selector(performClose:) keyEquivalent:@"q"];
  quit.keyEquivalentModifierMask=NSEventModifierFlagCommand;quit.target=window;
- displaySettings=[TOTKDisplaySettings new];
- NSMenuItem *settings=[[NSMenuItem alloc] initWithTitle:@(TOTK_UI("控制菜单…","Game Controls…")) action:@selector(showSettings:) keyEquivalent:@","];
- settings.keyEquivalentModifierMask=NSEventModifierFlagCommand;settings.target=displaySettings;
+ daveSettingsPanel=[DaveSettingsPanel new];
+ NSMenuItem *settings=[[NSMenuItem alloc] initWithTitle:@(TOTK_UI("设置…","Settings…")) action:@selector(toggle:) keyEquivalent:@","];
+ settings.keyEquivalentModifierMask=NSEventModifierFlagCommand;settings.target=daveSettingsPanel;
  [appMenu addItem:settings];[appMenu addItem:NSMenuItem.separatorItem];
  [appMenu addItem:quit];
  NSMenu *cheats=[[NSMenu alloc] initWithTitle:@(TOTK_UI("作弊","Cheats"))];cheatMenu=[TOTKCheatMenu new];cheats.delegate=cheatMenu;cheats.autoenablesItems=NO;
@@ -383,13 +384,12 @@ void runtime_front_run(void(*callback)(void)){
   /* Keep discovery/warm-up visible; the help appears after the opaque boot
      overlay is hidden. Key 1 still controls its requested visibility. */
   [window.contentView addSubview:shortcutHelp positioned:NSWindowBelow relativeTo:bootOverlay];
-  [(TOTKShortcutHelp *)shortcutHelp position];}
+  [(TOTKShortcutHelp *)shortcutHelp position];dave_sync_hud_visibility();}
   cheatPanel=[[TOTKCheatPanel alloc] initWithFrame:NSZeroRect];cheatPanel.hidden=YES;cheatPanel.autoresizingMask=NSViewMinXMargin|NSViewMaxXMargin|NSViewMinYMargin|NSViewMaxYMargin;
   [window.contentView addSubview:cheatPanel];runtime_gamepad_set_overlay(cheat_panel_pad);
-  /* The FPS, shader and load lines: in the corner panel above (compact HUD), or with TOTK_HUD=corners drawn into the game picture's corners by the present encoder (gfx/nvn/fps_overlay.c). */
-  NSButton *controlButton=[NSButton buttonWithTitle:@(TOTK_UI("控制菜单","Game Controls")) target:displaySettings action:@selector(showSettings:)];
-  controlButton.frame=NSMakeRect(14,wh-46,120,30);controlButton.autoresizingMask=NSViewMaxXMargin|NSViewMinYMargin;
-  [window.contentView addSubview:controlButton positioned:NSWindowAbove relativeTo:bootOverlay];
+  /* Forked translucent glass Settings panel (key 1 / Cmd+,): replaces the old top-left button. */
+  [window.contentView addSubview:daveSettingsPanel positioned:NSWindowAbove relativeTo:bootOverlay];
+  [daveSettingsPanel positionInWindow];
   [window makeFirstResponder:window.contentView];[window center];front_sync_drawable();
   if(assume_focus()){[window orderFrontRegardless];}else{[window makeKeyAndOrderFront:nil];[NSApp activateIgnoringOtherApps:YES];}   /* in front of other apps' windows, keyboard left alone */
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW,3*NSEC_PER_SEC),dispatch_get_main_queue(),^{note_occlusion(" 3 s after opening");});
