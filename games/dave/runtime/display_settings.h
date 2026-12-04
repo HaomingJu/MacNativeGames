@@ -24,7 +24,7 @@ static int displayResolution = 3;   /* always 1:1 with native render resolution 
 static int displayNativeRes = 1;    /* 0=1080p, 1=2K, 2=4K */
 static int displayMode = TOTK_WINDOWED;
 static int controlVsync = 1;
-static int controlCap = 0;
+static int controlCap = 60;
 static int controlShowHud = 1;
 static int controlGamepadType = 0;  /* 0=auto, 1=Xbox, 2=PlayStation, 3=Switch */
 static int controlGamepadBg = 0;
@@ -86,8 +86,8 @@ static void display_load(void) {
     displayResolution = displayNativeRes + 2;   /* 1:1 with native render resolution */
     displayMode = (m && m.integerValue >= 0 && m.integerValue <= 2) ? m.intValue : 0;
     controlVsync = [displayDefaults objectForKey:@"vsync"] ? [displayDefaults boolForKey:@"vsync"] : 1;
-    controlCap = (int)[displayDefaults integerForKey:@"nativeFrameCap"];
-    if (controlCap != 0 && (controlCap < 15 || controlCap > 240)) controlCap = 0;
+    controlCap = [displayDefaults objectForKey:@"nativeFrameCap"] ? (int)[displayDefaults integerForKey:@"nativeFrameCap"] : 60;
+    if (controlCap != 0 && (controlCap < 15 || controlCap > 240)) controlCap = 60;
     controlShowHud = [displayDefaults objectForKey:@"showHud"] ? [displayDefaults boolForKey:@"showHud"] : 1;
     controlGamepadType = (gt && gt.integerValue >= 0 && gt.integerValue <= 3) ? gt.intValue : 0;
     controlGamepadBg = [displayDefaults objectForKey:@"gamepadBackground"] ? [displayDefaults boolForKey:@"gamepadBackground"] : 0;
