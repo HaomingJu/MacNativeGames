@@ -518,12 +518,42 @@ static void patch_dave_native_res(Module *m) {
     }
     fprintf(stderr, "[dave] DAVE_NATIVE_RES=%ux%u: patched %zu verified instructions (1920x1080 -> %ux%u)\n", w, h, n, w, h);
 }
+
+/* Fix frame-rate-dependent movement speed in SushiBarPlayerHanlder (v1.0.0.209):
+   Both walk (0x3db0500) and move/dash (0x3db08e0) compute the target position for FixedUpdate
+   (50 Hz) using Time.deltaTime (0x27a7180) instead of Time.fixedDeltaTime (0x27a7340), causing
+   Dave's speed in the sushi bar to scale inversely with FPS above 50 Hz (half speed at 120 FPS).
+   Switching those four calls to Time.get_fixedDeltaTime keeps speed identical at 60 and 120 FPS.
+   Set DAVE_SUSHIBAR_SPEED_FIX=0 to disable. */
+static void patch_dave_sushibar_speed(Module *m) {
+    const char *e = getenv("DAVE_SUSHIBAR_SPEED_FIX");
+    if (e && !strcmp(e, "0")) return;
+    static const GamePatch sites[] = {
+        {0x3db05c0, 0x97a7daf0u, 0x97a7db60u, "bl Time.get_deltaTime -> bl Time.get_fixedDeltaTime"},
+        {0x3db0600, 0x97a7dae0u, 0x97a7db50u, "bl Time.get_deltaTime -> bl Time.get_fixedDeltaTime"},
+        {0x3db09a0, 0x97a7d9f8u, 0x97a7da68u, "bl Time.get_deltaTime -> bl Time.get_fixedDeltaTime"},
+        {0x3db09e0, 0x97a7d9e8u, 0x97a7da58u, "bl Time.get_deltaTime -> bl Time.get_fixedDeltaTime"},
+    };
+    const size_t n = sizeof sites / sizeof sites[0];
+    for (size_t i = 0; i < n; i++) {
+        if (sites[i].offset + 4 > m->text_end) runtime_fail("DAVE_SUSHIBAR_SPEED_FIX site outside main text");
+        uint32_t word; memcpy(&word, m->base + sites[i].offset, 4);
+        if (word != sites[i].original) {
+            fprintf(stderr, "[dave] sushibar speed fix main+%#llx: found %08x, expected %08x\n",
+                    (unsigned long long)sites[i].offset, word, sites[i].original);
+            runtime_fail("DAVE_SUSHIBAR_SPEED_FIX: main does not match v1.0.0.209");
+        }
+    }
+    for (size_t i = 0; i < n; i++) memcpy(m->base + sites[i].offset, &sites[i].replacement, 4);
+    fprintf(stderr, "[dave] sushi bar movement fix: patched %zu verified instructions (Time.deltaTime -> Time.fixedDeltaTime)\n", n);
+}
 #endif
 
 void runtime_game_patches(Module *m) {
 #ifdef GAME_DAVE
     patch_pchtxt(m);
     patch_dave_native_res(m);
+    patch_dave_sushibar_speed(m);
     return;
 #endif
     runtime_survey_init(m);

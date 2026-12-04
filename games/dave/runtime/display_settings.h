@@ -17,7 +17,7 @@ static const unsigned displaySizes[][2] = {{1280, 720}, {1600, 900}, {1920, 1080
 #define DISPLAY_SIZE_COUNT ((int)(sizeof displaySizes / sizeof displaySizes[0]))
 static const unsigned nativeSizes[][2] = {{1920, 1080}, {2560, 1440}, {3840, 2160}};
 #define NATIVE_SIZE_COUNT ((int)(sizeof nativeSizes / sizeof nativeSizes[0]))
-static const int capChoices[] = {0, 30, 45, 60, 120};
+static const int capChoices[] = {30, 60, 120, 0};
 #define CAP_CHOICE_COUNT ((int)(sizeof capChoices / sizeof capChoices[0]))
 
 static int displayResolution = 3;   /* always 1:1 with native render resolution */
@@ -314,7 +314,7 @@ static NSString *dave_pad_auto_title(void) {
                            @selector(onMode:));
     self.vsyncSwitch = makeSwitch(makeRow(self.displayPage, 2, @(TOTK_UI("垂直同步", "Vertical sync"))), @selector(onVsync:));
     self.capPop = makePop(makeRow(self.displayPage, 3, @(TOTK_UI("帧率上限", "Frame rate limit"))),
-                          @[@(TOTK_UI("不限", "Unlimited")), @"30 FPS", @"45 FPS", @"60 FPS", @"120 FPS"],
+                          @[@"30 FPS", @"60 FPS", @"120 FPS", @(TOTK_UI("不限", "Unlimited"))],
                           @selector(onCap:));
     self.hudSwitch = makeSwitch(makeRow(self.displayPage, 4, @(TOTK_UI("性能监控浮层 (FPS / GPU)", "Performance HUD (FPS / GPU)"))), @selector(onHud:));
 
