@@ -14,6 +14,7 @@
 #import <GameController/GameController.h>
 #include <TargetConditionals.h>
 #include <math.h>
+#include <stdatomic.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,8 +52,17 @@ static uint64_t wantAt[2], wantCount, wantCountLogged;
 static float strongest;
 static float gain = 1.0f;
 
+static _Atomic int daveRumbleEnabled = 1;
+static _Atomic int daveMotionEnabled = 1;
+void runtime_rumble_enabled_set(int on) {
+    atomic_store(&daveRumbleEnabled, on ? 1 : 0);
+    if (!on) { runtime_rumble_set(0, 0, 0, 0, 0); runtime_rumble_set(1, 0, 0, 0, 0); }
+}
+void runtime_motion_enabled_set(int on) { atomic_store(&daveMotionEnabled, on ? 1 : 0); }
+
 void runtime_rumble_set(unsigned side, float al, float fl, float ah, float fh) {
     if (side > 1) return;
+    if (!atomic_load(&daveRumbleEnabled)) { al = 0; ah = 0; }
     pthread_mutex_lock(&wantLock);
     want[side][0] = al; want[side][1] = fl; want[side][2] = ah; want[side][3] = fh; wantAt[side] = runtime_now_ns(); wantCount++;
     float a = al > ah ? al : ah; if (a > strongest) strongest = a;
@@ -170,6 +180,7 @@ static void hid_motion_stop(void);
 static uint64_t zeroSince;          /* the controller's handler queue */
 static BOOL motionSeen, hidAsked;   /* the controller's handler queue; reset on attach */
 static void motion_sample(GCMotion *m) {   /* the controller's handler queue */
+    if (!atomic_load(&daveMotionEnabled)) return;
     GCAcceleration a = m.acceleration;
     if (m.hasGravityAndUserAcceleration) { a.x = m.gravity.x + m.userAcceleration.x; a.y = m.gravity.y + m.userAcceleration.y; a.z = m.gravity.z + m.userAcceleration.z; }
     const double acc[3] = {a.x, a.y, a.z}, gyro[3] = {m.rotationRate.x, m.rotationRate.y, m.rotationRate.z};
@@ -243,7 +254,7 @@ static void hid_report(void *ctx, IOReturn result, void *sender, IOHIDReportType
         for (int i = 0; i < 3; i++) { raw[i] *= hidAccScale[i]; raw[3 + i] = (raw[3 + i] - hidGyroOrigin[i]) * hidGyroScale[i] * (M_PI / 180); }
         /* to GCMotion's frame (x right, y top edge, z out of the face; acceleration as gravity: face up z = -1 G) */
         const double acc[3] = {raw[1], -raw[0], -raw[2]}, gyro[3] = {-raw[4], raw[3], raw[5]};
-        runtime_motion_feed(acc, gyro, now - (uint64_t)(2 - k) * step);
+        if (atomic_load(&daveMotionEnabled)) runtime_motion_feed(acc, gyro, now - (uint64_t)(2 - k) * step);
     }
 }
 static void hid_motion_start(void) {   /* main queue */

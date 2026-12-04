@@ -1,10 +1,16 @@
-/* Forked from games/totk's translucent glass Settings panel, trimmed to only the settings that
-   work in DAVE THE DIVER. Key 1 (or Cmd+,) opens and closes it; Esc and the close button close it.
-   Every row applies immediately. */
+/* Forked from games/totk's translucent glass Settings panel, trimmed to only the Display and Input
+   settings that work in DAVE THE DIVER. Key 1 (or Cmd+,) opens and closes it; Esc and the close
+   button close it. Every row applies immediately. */
 #pragma once
 #include <QuartzCore/QuartzCore.h>
 #include "control_policy.h"
 #include "../third_party/d2r_gfx/gfx/nvn/totk_present_policy.h"
+
+extern void runtime_gamepad_type_set(int type);
+extern void runtime_gamepad_background_set(int on);
+extern void runtime_gamepad_detected_name(char *out, size_t cap);
+extern void runtime_rumble_enabled_set(int on);
+extern void runtime_motion_enabled_set(int on);
 
 enum { TOTK_WINDOWED, TOTK_FULLSCREEN, TOTK_BORDERLESS };
 static const unsigned displaySizes[][2] = {{1280, 720}, {1600, 900}, {1920, 1080}, {2560, 1440}, {3840, 2160}};
@@ -14,12 +20,16 @@ static const unsigned nativeSizes[][2] = {{1920, 1080}, {2560, 1440}, {3840, 216
 static const int capChoices[] = {0, 30, 45, 60, 120};
 #define CAP_CHOICE_COUNT ((int)(sizeof capChoices / sizeof capChoices[0]))
 
-static int displayResolution = 3;   /* 2560x1440 */
+static int displayResolution = 3;   /* always 1:1 with native render resolution */
 static int displayNativeRes = 1;    /* 0=1080p, 1=2K, 2=4K */
 static int displayMode = TOTK_WINDOWED;
 static int controlVsync = 1;
 static int controlCap = 0;
 static int controlShowHud = 1;
+static int controlGamepadType = 0;  /* 0=auto, 1=Xbox, 2=PlayStation, 3=Switch */
+static int controlGamepadBg = 0;
+static int controlRumble = 1;
+static int controlMotion = 1;
 static unsigned runningNativeW = 2560, runningNativeH = 1440;
 static BOOL displayTransition, displayBorderless, controlsLoaded;
 static NSRect displayWindowFrame;
@@ -27,7 +37,6 @@ static NSUserDefaults *displayDefaults;
 
 static void display_apply_mode(void);
 static void controls_apply(void);
-extern int fps_overlay_hints_visible(void);
 
 static NSString *dave_display_suite(void) {
     const char *owner = getenv("TOTK_SLOT_OWNER");
@@ -51,29 +60,39 @@ int runtime_dave_saved_native_res(unsigned *w, unsigned *h) {
 void runtime_dave_note_native_res(unsigned w, unsigned h) {
     runningNativeW = w;
     runningNativeH = h;
+    for (int i = 0; i < DISPLAY_SIZE_COUNT; i++) {
+        if (displaySizes[i][0] == w && displaySizes[i][1] == h) { displayResolution = i; break; }
+    }
 }
 
 static void display_save(void) {
-    [displayDefaults setInteger:displayResolution forKey:@"resolution"];
     [displayDefaults setInteger:displayNativeRes forKey:@"nativeRes"];
     [displayDefaults setInteger:displayMode forKey:@"mode"];
     [displayDefaults setBool:controlVsync forKey:@"vsync"];
     [displayDefaults setInteger:controlCap forKey:@"nativeFrameCap"];
     [displayDefaults setBool:controlShowHud forKey:@"showHud"];
+    [displayDefaults setInteger:controlGamepadType forKey:@"gamepadType"];
+    [displayDefaults setBool:controlGamepadBg forKey:@"gamepadBackground"];
+    [displayDefaults setBool:controlRumble forKey:@"rumble"];
+    [displayDefaults setBool:controlMotion forKey:@"motion"];
 }
 
 static void display_load(void) {
     displayDefaults = [[NSUserDefaults alloc] initWithSuiteName:dave_display_suite()];
-    NSNumber *r = [displayDefaults objectForKey:@"resolution"];
     NSNumber *nr = [displayDefaults objectForKey:@"nativeRes"];
     NSNumber *m = [displayDefaults objectForKey:@"mode"];
-    displayResolution = (r && r.integerValue >= 0 && r.integerValue < DISPLAY_SIZE_COUNT) ? r.intValue : displayResolution;
+    NSNumber *gt = [displayDefaults objectForKey:@"gamepadType"];
     displayNativeRes = (nr && nr.integerValue >= 0 && nr.integerValue < NATIVE_SIZE_COUNT) ? nr.intValue : displayNativeRes;
+    displayResolution = displayNativeRes + 2;   /* 1:1 with native render resolution */
     displayMode = (m && m.integerValue >= 0 && m.integerValue <= 2) ? m.intValue : 0;
     controlVsync = [displayDefaults objectForKey:@"vsync"] ? [displayDefaults boolForKey:@"vsync"] : 1;
     controlCap = (int)[displayDefaults integerForKey:@"nativeFrameCap"];
     if (controlCap != 0 && (controlCap < 15 || controlCap > 240)) controlCap = 0;
     controlShowHud = [displayDefaults objectForKey:@"showHud"] ? [displayDefaults boolForKey:@"showHud"] : 1;
+    controlGamepadType = (gt && gt.integerValue >= 0 && gt.integerValue <= 3) ? gt.intValue : 0;
+    controlGamepadBg = [displayDefaults objectForKey:@"gamepadBackground"] ? [displayDefaults boolForKey:@"gamepadBackground"] : 0;
+    controlRumble = [displayDefaults objectForKey:@"rumble"] ? [displayDefaults boolForKey:@"rumble"] : 1;
+    controlMotion = [displayDefaults objectForKey:@"motion"] ? [displayDefaults boolForKey:@"motion"] : 1;
     controlsLoaded = YES;
 }
 
@@ -129,6 +148,10 @@ static void dave_sync_hud_visibility(void) {
 static void controls_apply(void) {
     if (!controlsLoaded) display_load();
     nvn_control_pacing(controlVsync, controlCap);
+    runtime_gamepad_type_set(controlGamepadType);
+    runtime_gamepad_background_set(controlGamepadBg);
+    runtime_rumble_enabled_set(controlRumble);
+    runtime_motion_enabled_set(controlMotion);
     dave_sync_hud_visibility();
     if (window && metalLayer) {
         front_sync_drawable();
@@ -143,7 +166,7 @@ void runtime_controls_prepare(void) {
     }
 }
 
-/* ---------- Translucent glass Settings panel (forked from games/totk/runtime/settings_panel.h) ---------- */
+/* ---------- Translucent glass Settings panel (Display + Input tabs, forked from TotK) ---------- */
 
 @interface DaveRowBand : NSView
 @end
@@ -159,8 +182,10 @@ void runtime_controls_prepare(void) {
 @end
 
 @interface DaveSettingsPanel : NSView
-@property(strong) NSPopUpButton *nativeResPop, *outputResPop, *modePop, *capPop;
-@property(strong) NSSwitch *vsyncSwitch, *hudSwitch;
+@property(strong) NSSegmentedControl *tabControl;
+@property(strong) NSView *displayPage, *inputPage;
+@property(strong) NSPopUpButton *nativeResPop, *modePop, *capPop, *gamepadTypePop;
+@property(strong) NSSwitch *vsyncSwitch, *hudSwitch, *gamepadBgSwitch, *rumbleSwitch, *motionSwitch;
 @property(strong) NSTextField *noteLabel;
 - (void)positionInWindow;
 - (void)refresh;
@@ -175,12 +200,20 @@ static int dave_cap_index(int cap) {
     return 0;
 }
 
+static NSString *dave_pad_auto_title(void) {
+    char name[96] = "";
+    runtime_gamepad_detected_name(name, sizeof name);
+    if (name[0]) return [NSString stringWithFormat:@(TOTK_UI("自动（%s）", "Auto (%s)")), name];
+    return @(TOTK_UI("自动（未连接手柄）", "Auto (no controller)"));
+}
+
 @implementation DaveSettingsPanel
 
 - (instancetype)init {
-    const CGFloat W = 500, rowH = 38, gap = 8, top = 54, bottom = 52;
-    const int nrows = 6;
-    const CGFloat H = top + nrows * rowH + (nrows - 1) * gap + bottom;
+    const CGFloat W = 520, rowH = 38, gap = 8, top = 92, bottom = 50;
+    const int nrows = 5;   /* max rows across tabs */
+    const CGFloat bodyH = nrows * rowH + (nrows - 1) * gap;
+    const CGFloat H = top + bodyH + bottom;
     if (!(self = [super initWithFrame:NSMakeRect(0, 0, W, H)])) return nil;
     self.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     self.wantsLayer = YES;
@@ -223,16 +256,33 @@ static int dave_cap_index(int cap) {
     close.frame = NSMakeRect(W - 40, H - 40, 28, 28);
     [self addSubview:close];
 
-    CGFloat rw = W - 28, popW = 210;
-    NSView *(^makeRow)(int, NSString *) = ^NSView *(int idx, NSString *labelText) {
-        CGFloat y = H - top - (idx + 1) * rowH - idx * gap;
+    self.tabControl = [NSSegmentedControl segmentedControlWithLabels:@[@(TOTK_UI("画面", "Display")), @(TOTK_UI("输入", "Input"))]
+                                                        trackingMode:NSSegmentSwitchTrackingSelectOne
+                                                              target:self
+                                                              action:@selector(onTabChanged:)];
+    self.tabControl.selectedSegment = 0;
+    self.tabControl.refusesFirstResponder = YES;
+    self.tabControl.frame = NSMakeRect(14, H - 78, W - 28, 28);
+    [self.tabControl setWidth:(W - 32) / 2.0 forSegment:0];
+    [self.tabControl setWidth:(W - 32) / 2.0 forSegment:1];
+    [self addSubview:self.tabControl];
+
+    self.displayPage = [[NSView alloc] initWithFrame:NSMakeRect(0, bottom, W, bodyH)];
+    self.inputPage = [[NSView alloc] initWithFrame:NSMakeRect(0, bottom, W, bodyH)];
+    self.inputPage.hidden = YES;
+    [self addSubview:self.displayPage];
+    [self addSubview:self.inputPage];
+
+    CGFloat rw = W - 28, popW = 228;
+    NSView *(^makeRow)(NSView *, int, NSString *) = ^NSView *(NSView *page, int idx, NSString *labelText) {
+        CGFloat y = bodyH - (idx + 1) * rowH - idx * gap;
         DaveRowBand *band = [[DaveRowBand alloc] initWithFrame:NSMakeRect(14, y, rw, rowH)];
         NSTextField *lbl = [NSTextField labelWithString:labelText];
         lbl.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
         lbl.textColor = [NSColor colorWithCalibratedWhite:0.93 alpha:1];
         lbl.frame = NSMakeRect(12, floor((rowH - 18) / 2), rw - popW - 24, 18);
         [band addSubview:lbl];
-        [self addSubview:band];
+        [page addSubview:band];
         return band;
     };
     NSPopUpButton *(^makePop)(NSView *, NSArray<NSString *> *, SEL) = ^NSPopUpButton *(NSView *band, NSArray<NSString *> *items, SEL act) {
@@ -255,20 +305,26 @@ static int dave_cap_index(int cap) {
         return s;
     };
 
-    self.nativeResPop = makePop(makeRow(0, @(TOTK_UI("原生渲染分辨率", "Native render resolution"))),
+    /* Page 0: Display */
+    self.nativeResPop = makePop(makeRow(self.displayPage, 0, @(TOTK_UI("原生渲染分辨率", "Native render resolution"))),
                                 @[@"1920 × 1080 (1080p)", @"2560 × 1440 (2K)", @"3840 × 2160 (4K)"],
                                 @selector(onNativeRes:));
-    self.outputResPop = makePop(makeRow(1, @(TOTK_UI("输出分辨率", "Output resolution"))),
-                                @[@"1280 × 720", @"1600 × 900", @"1920 × 1080", @"2560 × 1440", @"3840 × 2160"],
-                                @selector(onOutputRes:));
-    self.modePop = makePop(makeRow(2, @(TOTK_UI("窗口模式", "Window mode"))),
+    self.modePop = makePop(makeRow(self.displayPage, 1, @(TOTK_UI("窗口模式", "Window mode"))),
                            @[@(TOTK_UI("窗口", "Windowed")), @(TOTK_UI("全屏（独立空间）", "Full screen")), @(TOTK_UI("无边框窗口", "Borderless"))],
                            @selector(onMode:));
-    self.vsyncSwitch = makeSwitch(makeRow(3, @(TOTK_UI("垂直同步", "Vertical sync"))), @selector(onVsync:));
-    self.capPop = makePop(makeRow(4, @(TOTK_UI("帧率上限", "Frame rate limit"))),
+    self.vsyncSwitch = makeSwitch(makeRow(self.displayPage, 2, @(TOTK_UI("垂直同步", "Vertical sync"))), @selector(onVsync:));
+    self.capPop = makePop(makeRow(self.displayPage, 3, @(TOTK_UI("帧率上限", "Frame rate limit"))),
                           @[@(TOTK_UI("不限", "Unlimited")), @"30 FPS", @"45 FPS", @"60 FPS", @"120 FPS"],
                           @selector(onCap:));
-    self.hudSwitch = makeSwitch(makeRow(5, @(TOTK_UI("性能监控浮层 (FPS / GPU)", "Performance HUD (FPS / GPU)"))), @selector(onHud:));
+    self.hudSwitch = makeSwitch(makeRow(self.displayPage, 4, @(TOTK_UI("性能监控浮层 (FPS / GPU)", "Performance HUD (FPS / GPU)"))), @selector(onHud:));
+
+    /* Page 1: Input */
+    self.gamepadTypePop = makePop(makeRow(self.inputPage, 0, @(TOTK_UI("手柄类型", "Controller type"))),
+                                  @[dave_pad_auto_title(), @"Xbox", @"PlayStation", @"Switch"],
+                                  @selector(onGamepadType:));
+    self.gamepadBgSwitch = makeSwitch(makeRow(self.inputPage, 1, @(TOTK_UI("后台手柄输入", "Controller input in background"))), @selector(onGamepadBg:));
+    self.rumbleSwitch = makeSwitch(makeRow(self.inputPage, 2, @(TOTK_UI("手柄震动", "Controller rumble"))), @selector(onRumble:));
+    self.motionSwitch = makeSwitch(makeRow(self.inputPage, 3, @(TOTK_UI("陀螺仪 / 体感", "Gyro / motion"))), @selector(onMotion:));
 
     NSTextField *ver = [NSTextField labelWithString:[NSString stringWithFormat:@"%@  %s", @(GAME_NAME), TOTK_GAME_VERSION]];
     ver.font = [NSFont systemFontOfSize:11];
@@ -297,14 +353,19 @@ static int dave_cap_index(int cap) {
 
 - (void)refresh {
     [self.nativeResPop selectItemAtIndex:displayNativeRes];
-    [self.outputResPop selectItemAtIndex:displayResolution];
     [self.modePop selectItemAtIndex:displayMode];
     self.vsyncSwitch.state = controlVsync ? NSControlStateValueOn : NSControlStateValueOff;
     [self.capPop selectItemAtIndex:dave_cap_index(controlCap)];
     self.hudSwitch.state = controlShowHud ? NSControlStateValueOn : NSControlStateValueOff;
+    [self.gamepadTypePop itemAtIndex:0].title = dave_pad_auto_title();
+    [self.gamepadTypePop selectItemAtIndex:controlGamepadType];
+    self.gamepadBgSwitch.state = controlGamepadBg ? NSControlStateValueOn : NSControlStateValueOff;
+    self.rumbleSwitch.state = controlRumble ? NSControlStateValueOn : NSControlStateValueOff;
+    self.motionSwitch.state = controlMotion ? NSControlStateValueOn : NSControlStateValueOff;
+
     unsigned wantW = nativeSizes[displayNativeRes][0], wantH = nativeSizes[displayNativeRes][1];
     if (wantW != runningNativeW || wantH != runningNativeH) {
-        self.noteLabel.stringValue = @(TOTK_UI("原生分辨率改动将在下次启动时生效", "Native resolution takes effect on next launch"));
+        self.noteLabel.stringValue = @(TOTK_UI("分辨率改动将在下次启动时生效", "Resolution takes effect on next launch"));
         self.noteLabel.textColor = [NSColor colorWithCalibratedRed:1.0 green:0.85 blue:0.35 alpha:1];
     } else {
         self.noteLabel.stringValue = @(TOTK_UI("按 1 或 Esc 关闭", "Press 1 or Esc to close"));
@@ -312,21 +373,19 @@ static int dave_cap_index(int cap) {
     }
 }
 
-- (void)onNativeRes:(id)sender {
+- (void)onTabChanged:(id)sender {
     (void)sender;
-    displayNativeRes = (int)self.nativeResPop.indexOfSelectedItem;
-    /* Keep output drawable matched to the chosen native resolution (indices 2, 3, 4 in displaySizes). */
-    displayResolution = displayNativeRes + 2;
-    display_save();
-    controls_apply();
+    BOOL isInput = self.tabControl.selectedSegment == 1;
+    self.displayPage.hidden = isInput;
+    self.inputPage.hidden = !isInput;
     [self refresh];
 }
 
-- (void)onOutputRes:(id)sender {
+- (void)onNativeRes:(id)sender {
     (void)sender;
-    displayResolution = (int)self.outputResPop.indexOfSelectedItem;
+    displayNativeRes = (int)self.nativeResPop.indexOfSelectedItem;
     display_save();
-    controls_apply();
+    [self refresh];
 }
 
 - (void)onMode:(id)sender {
@@ -356,6 +415,34 @@ static int dave_cap_index(int cap) {
     controlShowHud = self.hudSwitch.state == NSControlStateValueOn ? 1 : 0;
     display_save();
     dave_sync_hud_visibility();
+}
+
+- (void)onGamepadType:(id)sender {
+    (void)sender;
+    controlGamepadType = (int)self.gamepadTypePop.indexOfSelectedItem;
+    display_save();
+    runtime_gamepad_type_set(controlGamepadType);
+}
+
+- (void)onGamepadBg:(id)sender {
+    (void)sender;
+    controlGamepadBg = self.gamepadBgSwitch.state == NSControlStateValueOn ? 1 : 0;
+    display_save();
+    runtime_gamepad_background_set(controlGamepadBg);
+}
+
+- (void)onRumble:(id)sender {
+    (void)sender;
+    controlRumble = self.rumbleSwitch.state == NSControlStateValueOn ? 1 : 0;
+    display_save();
+    runtime_rumble_enabled_set(controlRumble);
+}
+
+- (void)onMotion:(id)sender {
+    (void)sender;
+    controlMotion = self.motionSwitch.state == NSControlStateValueOn ? 1 : 0;
+    display_save();
+    runtime_motion_enabled_set(controlMotion);
 }
 
 - (void)toggle:(id)sender {
@@ -407,10 +494,10 @@ int runtime_controls_handle_key(unsigned code, unsigned modifiers) {
 void runtime_front_control_test(const char *command) {
     if (!strncmp(command, "status", 6)) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            fprintf(stderr, "[controls-status] frame=%llu native=%ux%u output=%.0fx%.0f vsync=%d cap=%d hud=%d\n",
+            fprintf(stderr, "[controls-status] frame=%llu native=%ux%u output=%.0fx%.0f vsync=%d cap=%d hud=%d pad=%d\n",
                     (unsigned long long)dm_nvn_frame_count(), runningNativeW, runningNativeH,
                     metalLayer.drawableSize.width, metalLayer.drawableSize.height,
-                    controlVsync, controlCap, controlShowHud);
+                    controlVsync, controlCap, controlShowHud, controlGamepadType);
         });
         return;
     }

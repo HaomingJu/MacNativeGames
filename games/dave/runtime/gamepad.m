@@ -3,6 +3,7 @@
 #import <GameController/GameController.h>
 #include <math.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "runtime.h"
@@ -51,7 +52,34 @@ static int32_t stronger_axis(int32_t a, int32_t b) {
     return abs(b) > abs(a) ? b : a;
 }
 
+static _Atomic int gamepadTypeOverride;   /* 0=auto, 1=Xbox, 2=PlayStation, 3=Switch */
+static _Atomic int gamepadBgEvents;
+
+void runtime_gamepad_type_set(int type) {
+    if (type < 0 || type > 3) type = 0;
+    atomic_store(&gamepadTypeOverride, type);
+}
+int runtime_gamepad_type_get(void) { return atomic_load(&gamepadTypeOverride); }
+void runtime_gamepad_background_set(int on) {
+    atomic_store(&gamepadBgEvents, on ? 1 : 0);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        GCController.shouldMonitorBackgroundEvents = on ? YES : NO;
+    });
+}
+void runtime_gamepad_detected_name(char *out, size_t cap) {
+    if (!out || !cap) return;
+    out[0] = 0;
+    for (GCController *c in GCController.controllers) {
+        if (!c.extendedGamepad) continue;
+        const char *name = c.vendorName.UTF8String ?: c.productCategory.UTF8String;
+        if (name && *name) { snprintf(out, cap, "%s", name); return; }
+    }
+}
+
 static int face_by_position(GCController *controller) {
+    int ov = atomic_load(&gamepadTypeOverride);
+    if (ov == 1 || ov == 2) return 1;
+    if (ov == 3) return 0;
     return gamepad_face_by_position(controller.productCategory.UTF8String, controller.vendorName.UTF8String);
 }
 
